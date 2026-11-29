@@ -26,7 +26,7 @@ log = logging.getLogger("bolti")
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 DEMO = os.environ.get("BOLTI_DEMO", "true").lower() != "false"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ALERT_PHONE = os.environ.get("ALERT_WHATSAPP_NUMBER", "").strip()
 
 
@@ -147,7 +147,8 @@ def home(user: dict = Depends(worker_only)) -> dict:
     sup = store.get_user(user.get("supervisor_id") or "") or {}
     return _phones({"stats": store.worker_stats(user["id"]), "due": store.due_today(user["id"]),
             "supervisor": {"name": sup.get("name"), "phone": sup.get("phone"), "village": sup.get("village")} if sup else None,
-            "alerts": store.list_alerts(user["id"], "active"), "recent": store.list_visits(user["id"], limit=8)})
+            "alerts": store.list_alerts(user["id"], "active"), "recent": store.list_visits(user["id"], limit=8),
+            "care_gaps": store.care_gaps(user["id"])})
 
 
 @app.get("/api/beneficiaries")
@@ -160,6 +161,7 @@ def beneficiary(bid: str, user: dict = Depends(current_user)) -> dict:
     b = store.get_beneficiary(bid)
     if not b or (user["role"] == "worker" and b["worker_id"] != user["id"]):
         raise HTTPException(404, "Not found.")
+    b["care_gaps"] = next((g["gaps"] for g in store.care_gaps(b["worker_id"]) if g["beneficiary"]["id"] == bid), [])
     return _phones(b)
 
 
@@ -182,7 +184,8 @@ async def extract(body: ExtractIn, user: dict = Depends(worker_only)) -> Any:
         log.warning("extract failed: %s", e)
         return JSONResponse({"error": "Gemini extraction failed.", "fallback": True}, status_code=503)
     match = store.find_beneficiary(user["id"], fields.get("patient_name"), fields.get("patient_name_latin"))
-    return {"fields": fields, "risk": rules.evaluate(fields), "source": "gemini",
+    risk = rules.evaluate_with_history(fields, store.bp_history(match["id"])) if match else rules.evaluate(fields)
+    return {"fields": fields, "risk": risk, "source": "gemini",
             "match": {"id": match["id"], "name": match["name"], "current_months": match["current_months"],
                       "last_visit_at": match["last_visit_at"]} if match else None}
 
@@ -195,7 +198,7 @@ class MatchIn(BaseModel):
 @app.post("/api/match")
 def match(body: MatchIn, user: dict = Depends(worker_only)) -> dict:
     m = store.find_beneficiary(user["id"], body.name, body.name_latin)
-    return {"match": {"id": m["id"], "name": m["name"], "current_months": m["current_months"],
+    return {"history": store.bp_history(m["id"])[-3:] if m else [], "match": {"id": m["id"], "name": m["name"], "current_months": m["current_months"],
                       "last_visit_at": m["last_visit_at"]} if m else None}
 
 
@@ -330,7 +333,7 @@ async def tts(body: TtsIn, user: dict = Depends(current_user)) -> Response:
 def supervisor(user: dict = Depends(supervisor_only)) -> dict:
     workers = _phones([{**w, "stats": store.worker_stats(w["id"])} for w in store.list_users("worker")])
     alerts = _phones(store.list_alerts())
-    return {"workers": workers, "alerts": alerts,
+    return {"workers": workers, "alerts": alerts, "insights": store.insights(),
             "totals": {"open": sum(a["status"] == "open" for a in alerts),
                        "in_progress": sum(a["status"] in ("contacted", "referred") for a in alerts),
                        "resolved": sum(a["status"] == "resolved" for a in alerts),

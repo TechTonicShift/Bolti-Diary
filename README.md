@@ -34,7 +34,8 @@ No API keys are needed. Without a key, extraction, danger alerts, briefings and 
 | 6 | **Morning briefing** | A spoken summary: urgent referrals first, then visits due today (ANC schedule: monthly, every 2 weeks in month 7, weekly from month 8). |
 | 7 | **Voice questions** | “Who needs follow-up today? Only names.” “What was Sunita's last BP?” The agent answers from her records only, using tools, and speaks the answer. |
 | 8a | **WhatsApp alerts** | On a referral, one tap opens WhatsApp with a ready message: to the family (what was found, go to the PHC today, call 108, bring the MCP card) in the worker's language, and to the supervisor (patient, danger signs, link to the case). Sent from the worker's own WhatsApp: no SIM, API or cost. |
-| 8 | **Supervisor view** | A live queue of flagged cases across workers: Open → Contacted → Reached PHC → Closed, with notes and history, plus worker activity. |
+| 8b | **Memory across visits** | BP trend alert (“BP rising at 3 visits in a row: 118 → 128 → 136”) flags a watch before the 140 line is crossed. Care gaps per mother: missed ANC check-ups (4 by month 9), iron tablets against the 180 target, BP not taken. Shown on Home, the profile, the briefing and to the Ask agent. |
+| 8 | **Supervisor view** | A live queue of flagged cases across workers: Open → Contacted → Reached PHC → Closed, with notes and history, plus insights: referrals stuck over 48 h, open danger cases by village, and per-worker ANC coverage, due/overdue visits and care gaps. |
 
 Also included:
 - **Works offline.** The app shell is cached. Visits queue in IndexedDB and sync when the phone reconnects, with no duplicates.

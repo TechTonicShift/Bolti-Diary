@@ -1,6 +1,9 @@
 // Interface text in English, Hindi and Marathi. Workers use the app in their own language end to end.
 const S = {
   en: {
+    gaps_title: 'Care gaps', gap_anc: '{have} of {need} check-ups done', gap_ifa: '{have} of {need} iron tablets given', gap_bp_missing: 'BP not taken at last visit',
+    ins_title: 'What needs attention', ins_stale: 'Referrals open over 48 hours', ins_stale_none: 'No referral is stuck. All were acted on within 48 hours.', ins_hours: '{n} h open',
+    ins_village: 'Open danger cases by village', ins_workers: 'Worker coverage', ins_anc: 'ANC on track', ins_overdue: 'overdue', ins_due: 'due today', ins_gaps: 'care gaps',
     wa_family: 'WhatsApp family', wa_supervisor: 'WhatsApp supervisor', wa_worker: 'WhatsApp {name}', wa_hint: 'Opens WhatsApp with the message ready. Check it, then tap Send.',
     wa_family_msg: 'Namaste. This is {worker}, ASHA worker, {village}. At today\'s check-up, {name} showed danger signs: {reasons}. Please take her to {phc} today. For a free ambulance, call 108. Please bring her MCP card. Call me if you need help.',
     wa_family_from_sup_msg: 'Namaste. This is {sup}, {phc}. {name} needs to come to {phc} today because of danger signs: {reasons}. For a free ambulance, call 108. Please bring her MCP card.',
@@ -55,6 +58,9 @@ const S = {
     and: 'and', open_profile: 'Open record',
   },
   hi: {
+    gaps_title: 'देखभाल में कमी', gap_anc: '{need} में से {have} जाँच हुई', gap_ifa: '{need} में से {have} आयरन गोली दी', gap_bp_missing: 'पिछली भेंट में बीपी नहीं लिया',
+    ins_title: 'किस पर ध्यान देना है', ins_stale: '48 घंटे से ज़्यादा खुले रेफरल', ins_stale_none: 'कोई रेफरल अटका नहीं है।', ins_hours: '{n} घंटे से खुला',
+    ins_village: 'गाँव के हिसाब से खुले खतरे के केस', ins_workers: 'कार्यकर्ता की स्थिति', ins_anc: 'ANC समय पर', ins_overdue: 'देर से', ins_due: 'आज बाकी', ins_gaps: 'देखभाल में कमी',
     wa_family: 'परिवार को WhatsApp', wa_supervisor: 'सुपरवाइज़र को WhatsApp', wa_worker: '{name} को WhatsApp', wa_hint: 'संदेश तैयार होकर WhatsApp खुलेगा। जाँचें और Send दबाएँ।',
     wa_family_msg: 'नमस्ते। मैं {worker}, आशा कार्यकर्ता, {village} से। आज की जाँच में {name} में खतरे के लक्षण मिले हैं: {reasons}। कृपया उन्हें आज ही {phc} ले जाएँ। मुफ़्त एम्बुलेंस के लिए 108 पर फ़ोन करें। MCP कार्ड साथ लाएँ। मदद चाहिए तो मुझे फ़ोन करें।',
     wa_family_from_sup_msg: 'नमस्ते। मैं {sup}, {phc} से। खतरे के लक्षणों की वजह से {name} को आज ही {phc} आना है: {reasons}। मुफ़्त एम्बुलेंस के लिए 108 पर फ़ोन करें। MCP कार्ड साथ लाएँ।',
@@ -109,6 +115,9 @@ const S = {
     and: 'और', open_profile: 'रिकॉर्ड खोलें',
   },
   mr: {
+    gaps_title: 'काळजीतील उणीवा', gap_anc: '{need} पैकी {have} तपासण्या झाल्या', gap_ifa: '{need} पैकी {have} लोहाच्या गोळ्या दिल्या', gap_bp_missing: 'मागील भेटीत बीपी घेतला नाही',
+    ins_title: 'कशाकडे लक्ष द्यायचे', ins_stale: '48 तासांपेक्षा जास्त उघडे रेफरल', ins_stale_none: 'कोणतेही रेफरल अडकलेले नाही.', ins_hours: '{n} तास उघडे',
+    ins_village: 'गावानुसार उघडे धोक्याचे केस', ins_workers: 'सेविकांची स्थिती', ins_anc: 'ANC वेळेवर', ins_overdue: 'उशीर', ins_due: 'आज बाकी', ins_gaps: 'काळजीतील उणीवा',
     wa_family: 'कुटुंबाला WhatsApp', wa_supervisor: 'पर्यवेक्षकांना WhatsApp', wa_worker: '{name} यांना WhatsApp', wa_hint: 'संदेश तयार करून WhatsApp उघडेल. तपासा आणि Send दाबा.',
     wa_family_msg: 'नमस्कार. मी {worker}, आशा सेविका, {village}. आजच्या तपासणीत {name} यांच्यात धोक्याची लक्षणे दिसली: {reasons}. कृपया त्यांना आजच {phc} ला घेऊन जा. मोफत रुग्णवाहिकेसाठी 108 वर फोन करा. MCP कार्ड सोबत आणा. मदत हवी असल्यास मला फोन करा.',
     wa_family_from_sup_msg: 'नमस्कार. मी {sup}, {phc}. धोक्याच्या लक्षणांमुळे {name} यांना आजच {phc} ला यायचे आहे: {reasons}. मोफत रुग्णवाहिकेसाठी 108 वर फोन करा. MCP कार्ड सोबत आणा.',

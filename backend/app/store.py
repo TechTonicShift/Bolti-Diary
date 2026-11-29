@@ -210,13 +210,14 @@ def save_visit(worker_id: str, payload: dict, when: datetime | None = None) -> d
 
         fields = payload.get("fields") or {}
         when = when or (datetime.fromisoformat(payload["recorded_at"]) if payload.get("recorded_at") else now())
-        risk = rules.evaluate(fields)  # server is authoritative; never trust the client's risk
         b = None
         if payload.get("beneficiary_id"):
             b = _row(conn.execute("SELECT * FROM beneficiaries WHERE id=? AND worker_id=?",
                                   (payload["beneficiary_id"], worker_id)).fetchone())
         b = b or find_beneficiary(worker_id, fields.get("patient_name"), fields.get("patient_name_latin"))
         b = b or _create_beneficiary(worker_id, fields, when)
+        # server is authoritative; never trust the client's risk. History adds the BP trend check.
+        risk = rules.evaluate_with_history(fields, bp_history(b["id"], before=iso(when)))
 
         kind = fields.get("beneficiary_type") or b["kind"]
         if fields.get("pregnancy_months"):
@@ -377,3 +378,75 @@ def reset() -> None:
         if DB_PATH.exists():
             DB_PATH.unlink()
         db()
+
+
+# ---------------------------------------------------------------- memory across visits
+
+def bp_history(bid: str, before: str | None = None) -> list[dict]:
+    """Earlier visits' vitals, oldest first."""
+    q = "SELECT fields, created_at FROM visits WHERE beneficiary_id=?" + (" AND created_at<?" if before else "") + " ORDER BY created_at"
+    rows = db().execute(q, (bid, before) if before else (bid,)).fetchall()
+    return [{**json.loads(r["fields"]), "at": r["created_at"]} for r in rows]
+
+
+ANC_DUE = [(3, 1), (6, 2), (8, 3), (9, 4)]  # by month 3: 1 check-up, by 6: 2, by 8: 3, by 9: 4 (MoHFW minimum 4 ANC)
+
+
+def expected_anc(months: float) -> int:
+    return max([n for m, n in ANC_DUE if months >= m] or [0])
+
+
+def care_gaps(worker_id: str | None = None) -> list[dict]:
+    """Missed care that no single visit reveals: ANC check-ups, iron tablets, BP not taken, BP rising."""
+    out = []
+    for b in list_beneficiaries(worker_id):
+        if b["kind"] != "pregnant":
+            continue
+        months = current_months(b) or 0
+        if months >= 9.7:
+            continue
+        hist = bp_history(b["id"])
+        gaps = []
+        anc_done = sum(1 for h in hist if h.get("systolic"))
+        need = expected_anc(months)
+        if anc_done < need:
+            gaps.append({"code": "anc", "have": anc_done, "need": need})
+        ifa = sum(int(m.get("quantity") or 0) for h in hist for m in (h.get("medicines") or [])
+                  if "iron" in (m.get("name") or "").lower() or "ifa" in (m.get("name") or "").lower())
+        ifa_need = min(180, max(0, int(months) - 3) * 30)
+        if ifa_need and ifa < ifa_need - 30:
+            gaps.append({"code": "ifa", "have": ifa, "need": ifa_need})
+        if hist and not hist[-1].get("systolic"):
+            gaps.append({"code": "bp_missing"})
+        trend = rules.bp_trend(hist)
+        if trend:
+            gaps.append({"code": "bp_rising", "text": trend["text"]})
+        if gaps:
+            gaps.sort(key=lambda g: ["bp_rising", "anc", "bp_missing", "ifa"].index(g["code"]))
+            out.append({"beneficiary": {k: b[k] for k in ("id", "name", "kind", "village", "worker_id")} | {"current_months": months},
+                        "gaps": gaps})
+    order = {"bp_rising": 0, "anc": 1, "bp_missing": 2, "ifa": 3}
+    return sorted(out, key=lambda x: min(order[g["code"]] for g in x["gaps"]))
+
+
+def insights() -> dict:
+    """District view for the supervisor: what is slipping, where, and with whom."""
+    now_ = now()
+    active = list_alerts(None, "active")
+    stale = [a for a in active if (now_ - datetime.fromisoformat(a["created_at"])).total_seconds() > 48 * 3600]
+    by_village: dict[str, int] = {}
+    for a in active:
+        by_village[a["village"] or "—"] = by_village.get(a["village"] or "—", 0) + 1
+    workers = []
+    for w in list_users("worker"):
+        due = due_today(w["id"])
+        preg = [b for b in list_beneficiaries(w["id"]) if b["kind"] == "pregnant" and (current_months(b) or 0) < 9.7]
+        on_track = sum(1 for b in preg if sum(1 for h in bp_history(b["id"]) if h.get("systolic")) >= expected_anc(current_months(b) or 0))
+        workers.append({"id": w["id"], "name": w["name"], "village": w["village"],
+                        "overdue": sum(1 for d in due if d["reason"] == "overdue"), "due": len(due),
+                        "anc_on_track": on_track, "pregnant": len(preg), "care_gaps": len(care_gaps(w["id"]))})
+    return {"stale_referrals": [{"id": a["id"], "name": a["beneficiary_name"], "worker": a["worker_name"],
+                                 "hours": int((now_ - datetime.fromisoformat(a["created_at"])).total_seconds() // 3600),
+                                 "status": a["status"]} for a in stale],
+            "by_village": sorted(({"village": k, "count": v} for k, v in by_village.items()), key=lambda x: -x["count"]),
+            "workers": workers}

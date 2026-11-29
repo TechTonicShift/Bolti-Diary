@@ -1,6 +1,6 @@
 import { api, ApiError, persist, queue, state, syncQueue } from './api.js';
 import { LANGS, getLang, medicineName, MEDICINE_NAMES, setLang, t } from './i18n.js';
-import { evaluate, loadRules, symptomLabel } from './rules.js';
+import { evaluate, evaluateWithHistory, loadRules, symptomLabel } from './rules.js';
 import { extractLocal } from './extract-local.js';
 import { isListening, listen, pickSttEngine, speak, stopListening, stopSpeaking } from './voice.js';
 
@@ -258,6 +258,12 @@ function workerMsg({ name, reasons, worker }) {
   return `Bolti Diary: ${worker ? worker.split(' ')[0] + ', ' : ''}please confirm ${name} has reached ${state.user.village || 'the PHC'} today. Danger signs: ${reasonsIn(reasons, 'en')}. Reply with an update.`;
 }
 
+function gapText(g) {
+  if (g.code === 'bp_rising') return g.text?.[getLang()] || g.text?.en;
+  return t('gap_' + g.code, { have: g.have, need: g.need });
+}
+function gapIcon(code) { return { bp_rising: 'activity', anc: 'calendar-check', ifa: 'pill', bp_missing: 'heart-pulse' }[code] || 'clock'; }
+
 function riskReasons(reasons, level = 'refer') {
   return (reasons || []).filter((r) => !level || r.level === level).map((r) => r.text?.[getLang()] || r.text?.en).join(', ');
 }
@@ -304,6 +310,14 @@ async function viewHome(query, alive) {
         <a class="mini-mic" href="#/record/${d.beneficiary.id}?auto=1" aria-label="${esc(t('rec_for', { name: d.beneficiary.name }))}">${icon('mic')}</a>
       </div>`).join('') : `<p class="empty-line">${t('none_due')}</p>`}
     </section>
+
+    ${(data.care_gaps || []).length ? `<section class="block">
+      <h2 class="block-title watch">${icon('activity')} ${t('gaps_title')}</h2>
+      ${data.care_gaps.map((g) => `<a class="row gap-row" href="#/b/${g.beneficiary.id}">
+        <span class="avatar ${g.beneficiary.kind}">${esc(initials(g.beneficiary.name))}</span>
+        <span class="row-text"><strong>${esc(g.beneficiary.name)}</strong>${g.gaps.map((x) => `<span class="gap ${x.code}">${icon(gapIcon(x.code), 'tiny')} ${esc(gapText(x))}</span>`).join('')}</span>
+        ${icon('chevron-right', 'muted')}</a>`).join('')}
+    </section>` : ''}
 
     <section class="block">
       <h2 class="block-title">${icon('history')} ${t('recent_title')}</h2>
@@ -380,7 +394,10 @@ function bindMic({ onText, onFinal, short = false }) {
 }
 
 async function findLocalMatch(fields) {
-  try { return (await api('/api/match', { method: 'POST', json: { name: fields.patient_name, name_latin: fields.patient_name_latin } })).match; }
+  try {
+    const r = await api('/api/match', { method: 'POST', json: { name: fields.patient_name, name_latin: fields.patient_name_latin } });
+    return r.match ? { ...r.match, history: r.history || [] } : null;
+  }
   catch {
     const list = (await api('/api/beneficiaries', { cache: true }).catch(() => [])) || [];
     const keys = [fields.patient_name, fields.patient_name_latin].filter(Boolean).map((x) => x.toLowerCase().split(/\s+/)[0]);
@@ -410,7 +427,7 @@ async function understand(transcript, previous = null, base = {}) {
       fields = merged;
     }
     const match = base.forced_match || previous?.match || await findLocalMatch(fields);
-    return { ...base, transcript: previous ? `${previous.transcript} / ${transcript}` : transcript, fields, risk: evaluate(fields), match, source: 'local' };
+    return { ...base, transcript: previous ? `${previous.transcript} / ${transcript}` : transcript, fields, risk: evaluateWithHistory(fields, match?.history || []), match, source: 'local' };
   }
 }
 
@@ -683,7 +700,8 @@ function editField(key, d) {
       if (key === 'medicines') f.medicines = fd.getAll('med').map((n) => ({ name: n, quantity: numOrNull(fd.get('qty:' + n)) }));
       if (key === 'notes') f.notes = fd.get('notes').trim() || null;
       f.missing = (f.missing || []).filter((m) => !({ bp: f.systolic, name: f.patient_name, pregnancy_months: f.pregnancy_months, weight: f.weight_kg, muac: f.muac_cm })[m]);
-      d.risk = evaluate(f);
+      d.risk = d.source === 'gemini' && d.match ? { ...evaluate(f), reasons: [...evaluate(f).reasons, ...(d.risk.reasons || []).filter((r) => r.code === 'bp_rising')] } : evaluateWithHistory(f, d.match?.history || []);
+      if (d.risk.level === 'none' && d.risk.reasons.length) d.risk.level = 'watch';
       const finish = (match) => { if (match !== undefined && !d.forced_match) d.match = match; draft.set(d); closeSheet(); go('confirm?edited=1'); };
       if (key === 'patient_name') findLocalMatch(f).then(finish).catch(() => finish());
       else finish();
@@ -804,6 +822,7 @@ async function viewProfile(id, query, alive) {
         ${b.phone ? `<a class="btn ghost" href="tel:${esc(b.phone)}">${icon('phone')} ${t('call')}</a>` : ''}
       </div>
       ${b.alerts.filter((a) => a.status !== 'resolved').map((a) => `<div class="risk refer compact"><strong>${t('risk_refer_title')}</strong><p>${esc(riskReasons(a.reasons))}</p><span class="pill ${a.status}">${t('status_' + a.status)}</span></div>`).join('')}
+      ${(b.care_gaps || []).length ? `<div class="gap-card"><strong>${icon('activity', 'tiny')} ${t('gaps_title')}</strong>${b.care_gaps.map((x) => `<span class="gap ${x.code}">${icon(gapIcon(x.code), 'tiny')} ${esc(gapText(x))}</span>`).join('')}</div>` : ''}
       ${bpChart(b.visits)}
       <h3 class="block-title">${icon('history')} ${t('profile_visits')}</h3>
       <ol class="timeline">${b.visits.map((v) => `<li class="${v.risk.level}">
@@ -925,6 +944,7 @@ async function viewSupervisor(query, alive) {
           <div><b>${data.totals.visits_today}</b><span>${t('sup_visits')}</span></div>
         </div>
       </section>
+      ${insightsBlock(data.insights)}
       <div class="filters" role="tablist">${[['active', 'filter_active'], ['all', 'filter_all'], ['resolved', 'filter_resolved']].map(([v, k]) => `<button role="tab" aria-selected="${supFilter === v}" class="${supFilter === v ? 'on' : ''}" data-filter="${v}">${t(k)}</button>`).join('')}</div>
       ${list.length ? list.map((a) => alertCard(a, { sup: true })).join('') : `<div class="empty">${icon('shield-check')}<p>${t('sup_empty')}</p></div>`}
     </section>`;
@@ -932,6 +952,23 @@ async function viewSupervisor(query, alive) {
   bindAlertActions(render);
   clearInterval(window.__supPoll);
   window.__supPoll = setInterval(() => { if (document.body.dataset.route === 'queue' && !$('#sheet').classList.contains('open') && navigator.onLine) render(); else if (document.body.dataset.route !== 'queue') clearInterval(window.__supPoll); }, 20000);
+}
+
+function insightsBlock(ins) {
+  if (!ins) return '';
+  const max = Math.max(1, ...ins.by_village.map((v) => v.count));
+  return `<section class="insights">
+    <h2 class="block-title">${icon('activity')} ${t('ins_title')}</h2>
+    <div class="ins-card ${ins.stale_referrals.length ? 'hot' : 'calm'}">
+      <h3>${icon('clock', 'tiny')} ${t('ins_stale')} <b>${ins.stale_referrals.length}</b></h3>
+      ${ins.stale_referrals.length ? ins.stale_referrals.map((r) => `<p><strong>${esc(r.name)}</strong> · ${esc(r.worker)} · ${t('ins_hours', { n: r.hours })} · ${t('status_' + r.status)}</p>`).join('') : `<p>${t('ins_stale_none')}</p>`}
+    </div>
+    ${ins.by_village.length ? `<div class="ins-card"><h3>${icon('map-pin', 'tiny')} ${t('ins_village')}</h3>${ins.by_village.map((v) => `<div class="bar"><span>${esc(v.village)}</span><i style="--w:${(v.count / max) * 100}%"></i><b>${v.count}</b></div>`).join('')}</div>` : ''}
+    <div class="ins-card"><h3>${icon('users', 'tiny')} ${t('ins_workers')}</h3>
+      <table class="ins-table"><thead><tr><th></th><th>${t('ins_anc')}</th><th>${t('ins_due')}</th><th>${t('ins_gaps')}</th></tr></thead><tbody>
+      ${ins.workers.map((w) => `<tr><td><strong>${esc(w.name)}</strong><br><small>${esc(w.village)}</small></td><td>${w.anc_on_track}/${w.pregnant}</td><td>${w.due}${w.overdue ? ` <small class="hot">(${w.overdue} ${t('ins_overdue')})</small>` : ''}</td><td class="${w.care_gaps ? 'hot' : ''}">${w.care_gaps}</td></tr>`).join('')}
+      </tbody></table></div>
+  </section>`;
 }
 
 async function viewWorkers(query, alive) {

@@ -90,3 +90,21 @@ def test_briefing_and_questions_fallback():
     assert "Seema" in ans["answer"]
     ans = client.post("/api/ask", headers=h, json={"question": "What was Rekha's BP?", "lang": "en"}).json()
     assert "128/84" in ans["answer"]
+
+
+def test_trend_gaps_and_insights():
+    from app import store
+    h = login("w_asha", "1111")
+    home = client.get("/api/home", headers=h).json()
+    gaps = {g["beneficiary"]["name"]: [x["code"] for x in g["gaps"]] for g in home["care_gaps"]}
+    assert "bp_rising" in gaps["Rekha Yadav"]  # 110 -> 118 -> 128 in demo history
+    assert "anc" in gaps["Anita Kushwaha"]     # no check-up yet
+    # 136/88 is below the referral line but the 3-visit rise makes it a "watch"
+    v = client.post("/api/visits", headers=h, json={"client_id": "trend-1", "fields": {
+        "patient_name": "Rekha", "pregnancy_months": 8, "systolic": 136, "diastolic": 88}}).json()
+    assert v["risk"]["level"] == "watch" and any(r["code"] == "bp_rising" for r in v["risk"]["reasons"])
+    assert client.post("/api/match", headers=h, json={"name": "Rekha"}).json()["history"]
+    ins = client.get("/api/supervisor", headers=login("s_meera", "9999")).json()["insights"]
+    assert {w["name"] for w in ins["workers"]} == {"Asha Devi", "Kavita Pawar"}
+    assert any(r["name"] == "Shobha Jadhav" for r in ins["stale_referrals"])  # raised 3 days ago
+    assert store.expected_anc(9) == 4 and store.expected_anc(2) == 0

@@ -29,6 +29,10 @@ def briefing_facts(worker: dict) -> dict:
         "visits_due_today": [{"name": d["beneficiary"]["name"], "reason": d["reason"],
                               "days_overdue": d["days_overdue"]} for d in due if d["reason"] != "referral_followup"],
         "visits_saved_yesterday": len(yesterday),
+        "care_gaps": [{"name": g["beneficiary"]["name"], "gaps": [
+            {"bp_rising": "BP rising over 3 visits", "anc": f"{x.get('have')} of {x.get('need')} ANC check-ups",
+             "ifa": f"{x.get('have')} of {x.get('need')} iron tablets", "bp_missing": "BP not taken last visit"}[x["code"]]
+            for x in g["gaps"]]} for g in store.care_gaps(worker["id"])[:4]],
     }
 
 
@@ -42,18 +46,24 @@ def briefing_text(facts: dict, lang: str) -> str:
         if urgent:
             s.append(f"सबसे ज़रूरी: {_join(urgent, lang)} को आज PHC पहुँचाना है, खतरे के लक्षण दर्ज हैं।")
         s.append(f"आज {len(due)} घर-भेंट बाकी हैं: {_join(due, lang)}।" if due else "आज कोई घर-भेंट बाकी नहीं है।")
+        if facts.get("care_gaps"):
+            s.append(f"{_join([g['name'] for g in facts['care_gaps'][:3]], lang)} की देखभाल में कुछ कमी है, ऐप में देखें।")
         s.append("आपका दिन शुभ हो।")
     elif lang == "mr":
         s = [f"{ {'morning': 'सुप्रभात', 'afternoon': 'नमस्कार', 'evening': 'शुभ संध्याकाळ'}[pod] } {name} ताई."]
         if urgent:
             s.append(f"सर्वात तातडीचे: {_join(urgent, lang)} यांना आज PHC ला पोहोचवायचे आहे, धोक्याची लक्षणे नोंदली आहेत.")
         s.append(f"आज {len(due)} गृहभेटी बाकी आहेत: {_join(due, lang)}." if due else "आज कोणतीही गृहभेट बाकी नाही.")
+        if facts.get("care_gaps"):
+            s.append(f"{_join([g['name'] for g in facts['care_gaps'][:3]], lang)} यांच्या काळजीत काही उणीवा आहेत, ॲपमध्ये पहा.")
         s.append("तुमचा दिवस चांगला जावो.")
     else:
         s = [f"Good {pod}, {name}."]
         if urgent:
             s.append(f"Most urgent: {_join(urgent, 'en')} {'needs' if len(urgent) == 1 else 'need'} to reach the PHC today because danger signs were recorded.")
         s.append(f"You have {len(due)} home {'visit' if len(due) == 1 else 'visits'} due today: {_join(due, 'en')}." if due else "No home visits are due today.")
+        if facts.get("care_gaps"):
+            s.append("Care gaps: " + "; ".join(f"{g['name']}, {g['gaps'][0].lower()}" for g in facts["care_gaps"][:2]) + ".")
         s.append("Have a good day.")
     return " ".join(s)
 
@@ -66,6 +76,13 @@ COUNT_TODAY = r"how many.*(today|visits)|कितने|किती"
 
 def answer(question: str, lang: str, worker_id: str) -> str:
     q = question.lower()
+    if re.search(r"iron|tablet|गोली|गोळ्या|आयरन|check.?up|जाँच|तपासण|missed|behind|कमी|उणीव", q):
+        gaps = store.care_gaps(worker_id)
+        if gaps:
+            names = [g["beneficiary"]["name"] for g in gaps]
+            return {"en": f"Care gaps: {_join(names, 'en')}. Open Home to see what each one is missing.",
+                    "hi": f"देखभाल में कमी: {_join(names, 'hi')}। होम पर हर एक की कमी देखें।",
+                    "mr": f"काळजीतील उणीवा: {_join(names, 'mr')}. होमवर प्रत्येकाची उणीव पहा."}[lang]
     names_only = re.search(NAMES_ONLY, q)
     for b in store.list_beneficiaries(worker_id):
         first = b["name"].split()[0].lower()

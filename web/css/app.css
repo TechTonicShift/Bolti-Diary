@@ -143,6 +143,29 @@ body[data-route="record"] #view, body[data-route="saved"] #view { padding-bottom
 .block-title { font-size: 16px; font-weight: 700; color: var(--ink-2); display: flex; align-items: center; gap: 7px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
 .block-title .ic { width: 18px; height: 18px; }
 .block-title.danger { color: var(--refer); border-color: var(--refer); }
+.block-title.watch { color: var(--watch); border-color: var(--marigold); }
+.gap-row { align-items: flex-start; }
+.gap-row .row-text { gap: 2px; }
+.gap { display: block; font-size: 14px; color: var(--watch); white-space: normal !important; }
+.gap.bp_rising { color: var(--refer); font-weight: 600; }
+.gap-card { background: var(--watch-bg); border: 1.5px solid #f0d9a8; border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 4px; }
+.gap-card strong { color: #6b4507; }
+.insights { display: grid; gap: 10px; }
+.ins-card { background: var(--page); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; display: grid; gap: 6px; }
+.ins-card h3 { font-size: 15px; font-weight: 700; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.ins-card h3 b { margin-left: auto; font-size: 20px; color: var(--ink); }
+.ins-card.hot { border-left: 5px solid var(--refer); }
+.ins-card.hot h3 b { color: var(--refer); }
+.ins-card.calm { border-left: 5px solid var(--ok); }
+.ins-card p { font-size: 14px; color: var(--ink-2); }
+.bar { display: grid; grid-template-columns: 90px 1fr 24px; align-items: center; gap: 8px; font-size: 14px; }
+.bar i { display: block; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--refer) var(--w), #eef1f7 var(--w)); }
+.bar b { text-align: right; }
+.ins-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ins-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 6px; }
+.ins-table td { padding: 8px 6px; border-top: 1px solid var(--rule); vertical-align: top; }
+.ins-table small { color: var(--muted); }
+.ins-table .hot { color: var(--refer); font-weight: 700; }
 .row { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-bottom: 1px solid var(--rule); min-height: 64px; }
 .row-link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 .row-text { flex: 1; min-width: 0; display: grid; }

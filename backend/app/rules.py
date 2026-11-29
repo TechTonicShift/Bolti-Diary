@@ -79,3 +79,35 @@ def evaluate(fields: dict[str, Any]) -> dict[str, Any]:
 
     level = "refer" if any(r["level"] == "refer" for r in reasons) else "watch" if reasons else "none"
     return {"level": level, "reasons": reasons}
+
+
+TREND_TEXT = {
+    "en": "BP rising at {n} visits in a row: {seq}",
+    "hi": "बीपी लगातार {n} भेंट से बढ़ रहा है: {seq}",
+    "mr": "बीपी सलग {n} भेटींपासून वाढत आहे: {seq}",
+}
+
+
+def bp_trend(history: list[dict], fields: dict | None = None) -> dict | None:
+    """Rising systolic BP across the last 3 readings (oldest first). Catches what a single visit can't show."""
+    readings = [(int(h["systolic"]), int(h.get("diastolic") or 0)) for h in history if h.get("systolic")]
+    if fields and fields.get("systolic"):
+        readings.append((int(fields["systolic"]), int(fields.get("diastolic") or 0)))
+    last = readings[-3:]
+    if len(last) < 3:
+        return None
+    sys_ = [r[0] for r in last]
+    if not (sys_[0] < sys_[1] < sys_[2]) or sys_[2] - sys_[0] < 10 or sys_[2] < 120:
+        return None
+    seq = " → ".join(f"{a}/{b}" if b else str(a) for a, b in last)
+    return {"code": "bp_rising", "level": "watch", "text": {l: TREND_TEXT[l].format(n=3, seq=seq) for l in LANGS}}
+
+
+def evaluate_with_history(fields: dict, history: list[dict]) -> dict:
+    risk = evaluate(fields)
+    trend = bp_trend(history, fields)
+    if trend:
+        risk["reasons"].append(trend)
+        if risk["level"] == "none":
+            risk["level"] = "watch"
+    return risk

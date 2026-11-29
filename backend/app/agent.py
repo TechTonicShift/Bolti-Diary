@@ -100,8 +100,8 @@ Today is {today}."""
 
 BRIEFING_INSTRUCTION = """Write a spoken morning briefing for a frontline health worker from the JSON facts given.
 - Language: {language}. Warm, plain, respectful. Open with a greeting that fits facts.part_of_day (morning, afternoon or evening) and her first name.
-- Under 70 words, 3 to 5 short sentences, no markdown, no lists, numbers as digits.
-- Order: urgent referral follow-ups first (say the name and that she should go to the PHC today), then visits due, then a short encouraging close.
+- Under 85 words, 3 to 6 short sentences, no markdown, no lists, numbers as digits.
+- Order: urgent referral follow-ups first (say the name and that she should go to the PHC today), then visits due, then at most two care gaps (for example BP rising over 3 visits, missed check-ups, too few iron tablets), then a short encouraging close.
 - Do not say the date or year.
 - Use ONLY the facts given. Do not add medical advice or diagnoses."""
 
@@ -167,6 +167,12 @@ def _adk():
                 totals[r["data"]["medicine"]] = totals.get(r["data"]["medicine"], 0) + int(r["data"].get("quantity") or 0)
         return {"since": since, "totals": totals}
 
+    def list_care_gaps(tool_context: ToolContext) -> dict:
+        """Pregnant women who are behind on care: missed ANC check-ups, too few iron tablets, BP not taken, or BP rising over 3 visits."""
+        return {"care_gaps": [{"name": g["beneficiary"]["name"], "months": g["beneficiary"]["current_months"],
+                "gaps": [{k: v for k, v in x.items() if k != "text"} | ({"detail": x["text"]["en"]} if x.get("text") else {})
+                         for x in g["gaps"]]} for g in store.care_gaps(_wid(tool_context))]}
+
     cfg = types.GenerateContentConfig(temperature=0)
     extractor = LlmAgent(name="bolti_understand", model=MODEL, instruction=EXTRACT_INSTRUCTION,
                          output_schema=VisitFields, output_key="visit_fields", generate_content_config=cfg,
@@ -175,7 +181,7 @@ def _adk():
                          instruction=lambda ctx: ASSISTANT_INSTRUCTION.format(
                              language=LANG_NAMES.get(ctx.state.get("lang", "en"), "English"), today=date.today().isoformat()),
                          tools=[find_beneficiary_history, list_recent_visits, list_open_referrals,
-                                list_visits_due_today, medicine_given_summary],
+                                list_visits_due_today, medicine_given_summary, list_care_gaps],
                          generate_content_config=types.GenerateContentConfig(temperature=0.1),
                          description="Answers questions about the worker's records using past visits.")
     briefer = LlmAgent(name="bolti_briefing", model=MODEL,

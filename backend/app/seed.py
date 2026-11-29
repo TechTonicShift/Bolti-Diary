@@ -29,8 +29,17 @@ BENEFICIARIES = [
 
 # (beneficiary, days_ago, transcript, language, fields)
 VISITS = [
-    ("b_sunita", 31, "Sunita, five months, BP 120 by 80, iron tablets thirty given.", "en-IN",
-     {"patient_name": "Sunita", "pregnancy_months": 5, "systolic": 120, "diastolic": 80, "weight_kg": 54,
+    ("b_sunita", 61, "Sunita, four months, BP 112 by 74, gave 30 iron tablets.", "en-IN",
+     {"patient_name": "Sunita", "pregnancy_months": 4, "systolic": 112, "diastolic": 74, "weight_kg": 52,
+      "symptoms": [], "medicines": [{"name": "Iron (IFA) tablets", "quantity": 30}]}),
+    ("b_rekha", 37, "Rekha seven months, BP 110 by 72, weight 58, iron 30 given.", "en-IN",
+     {"patient_name": "Rekha", "pregnancy_months": 7, "systolic": 110, "diastolic": 72, "weight_kg": 58,
+      "symptoms": [], "medicines": [{"name": "Iron (IFA) tablets", "quantity": 30}]}),
+    ("b_rekha", 23, "Rekha seven months, BP 118 by 78, weight 59.", "en-IN",
+     {"patient_name": "Rekha", "pregnancy_months": 7, "systolic": 118, "diastolic": 78, "weight_kg": 59,
+      "symptoms": [], "medicines": []}),
+    ("b_sunita", 31, "Sunita, five months, BP 124 by 82, iron tablets thirty given.", "en-IN",
+     {"patient_name": "Sunita", "pregnancy_months": 5, "systolic": 124, "diastolic": 82, "weight_kg": 54,
       "symptoms": [], "medicines": [{"name": "Iron (IFA) tablets", "quantity": 30}]}),
     ("b_seema", 12, "सीमा चार महीने, बीपी 110 बटा 70, कैल्शियम की गोली दी", "hi-IN",
      {"patient_name": "सीमा", "patient_name_latin": "Seema", "pregnancy_months": 4, "systolic": 110, "diastolic": 70,
@@ -47,7 +56,7 @@ VISITS = [
     ("b_priya", 3, "प्रिया सात महिने, बीपी 118 बाय 76, आयर्न गोळ्या दिल्या", "mr-IN",
      {"patient_name": "प्रिया", "patient_name_latin": "Priya", "pregnancy_months": 7, "systolic": 118, "diastolic": 76,
       "symptoms": [], "medicines": [{"name": "Iron (IFA) tablets", "quantity": 30}]}),
-    ("b_shobha", 1, "शोभा पाच महिने, हिमोग्लोबिन साडेसहा, खूप अशक्तपणा, दम लागतो", "mr-IN",
+    ("b_shobha", 3, "शोभा पाच महिने, हिमोग्लोबिन साडेसहा, खूप अशक्तपणा, दम लागतो", "mr-IN",
      {"patient_name": "शोभा", "patient_name_latin": "Shobha", "pregnancy_months": 5, "hemoglobin": 6.5,
       "symptoms": ["weakness", "breathlessness"], "medicines": [{"name": "Iron (IFA) tablets", "quantity": 60}]}),
 ]

@@ -57,4 +57,20 @@ export function evaluate(fields) {
   return { level, reasons };
 }
 
+const TREND = { en: 'BP rising at 3 visits in a row: {seq}', hi: 'बीपी लगातार 3 भेंट से बढ़ रहा है: {seq}', mr: 'बीपी सलग 3 भेटींपासून वाढत आहे: {seq}' };
+/** Same check as rules.bp_trend on the server: rising systolic over the last 3 readings. */
+export function evaluateWithHistory(fields, history = []) {
+  const risk = evaluate(fields);
+  const readings = [...history, fields].filter((h) => h?.systolic).map((h) => [Number(h.systolic), Number(h.diastolic) || 0]).slice(-3);
+  if (readings.length === 3) {
+    const s = readings.map((r) => r[0]);
+    if (s[0] < s[1] && s[1] < s[2] && s[2] - s[0] >= 10 && s[2] >= 120) {
+      const seq = readings.map(([a, b]) => (b ? `${a}/${b}` : `${a}`)).join(' → ');
+      risk.reasons.push({ code: 'bp_rising', level: 'watch', text: Object.fromEntries(Object.entries(TREND).map(([l, t]) => [l, t.replace('{seq}', seq)])) });
+      if (risk.level === 'none') risk.level = 'watch';
+    }
+  }
+  return risk;
+}
+
 export function setRulesForTest(r) { RULES = r; }
