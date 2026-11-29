@@ -87,6 +87,10 @@ Phone (PWA)                         Server (FastAPI, Docker / Cloud Run)
 
 ## Deploy to Cloud Run
 
+[![Run on Google Cloud](https://deploy.cloud.run/button.svg)](https://deploy.cloud.run/?git_repo=https://github.com/TechTonicShift/Bolti-Diary)
+
+Or from a terminal:
+
 ```bash
 gcloud run deploy bolti-diary --source . --region asia-south1 --allow-unauthenticated \
   --set-env-vars GEMINI_API_KEY=YOUR_KEY
