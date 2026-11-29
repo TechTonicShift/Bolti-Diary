@@ -3,6 +3,7 @@ const state = {
   records: JSON.parse(localStorage.getItem('bolti-records') || '[]'),
   current: null,
   alerts: [],
+  alertsLoaded: false,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -143,27 +144,31 @@ async function createRecord() {
 }
 function renderHome() {
   $('#visitCount').textContent = state.records.length;
-  $('#followupCount').textContent = state.alerts.filter((item) => item.status !== 'resolved').length || state.records.filter((item) => item.urgent).length;
+  $('#followupCount').textContent = activeUrgentItems().length;
   $('#queueCount').textContent = state.records.filter((item) => !item.synced).length;
   const list = $('#agendaList');
   if (!state.records.length) list.innerHTML = '<div class="agenda-row"><span class="agenda-dot"></span><div><strong>No visits recorded yet</strong><span>Start by recording your first home visit.</span></div><span class="agenda-arrow">→</span></div>';
   else list.innerHTML = state.records.slice().reverse().map((item) => `<div class="agenda-row"><span class="agenda-dot ${item.urgent ? 'urgent' : ''}"></span><div><strong>${item.name}</strong><span>${item.urgent ? 'Same-day PHC referral' : 'Record confirmed'} · ${item.bp}</span></div><span class="agenda-arrow">›</span></div>`).join('');
   $('.section-heading h2').textContent = todayLabel();
 }
+function activeUrgentItems() {
+  if (!state.alertsLoaded) return state.records.filter((item) => item.urgent);
+  return state.alerts.filter((item) => item.status !== 'resolved').map((alert) => state.records.find((item) => item.id === alert.visitId) || alert);
+}
 function summaryText() {
-  const urgent = state.records.filter((item) => item.urgent);
+  const urgent = activeUrgentItems();
   if (!state.records.length) return 'You have no visits saved yet. Start with your first home visit.';
   if (urgent.length) return `You have ${state.records.length} saved ${state.records.length === 1 ? 'visit' : 'visits'} today. ${urgent.length} ${urgent.length === 1 ? 'case needs' : 'cases need'} a same-day follow-up.`;
   return `You have ${state.records.length} saved ${state.records.length === 1 ? 'visit' : 'visits'} today, with no urgent follow-ups flagged.`;
 }
 function renderBriefing() {
   $('#briefingText').textContent = summaryText();
-  const urgent = state.records.filter((item) => item.urgent);
+  const urgent = activeUrgentItems();
   $('#briefingUrgent').innerHTML = urgent.map((item) => `<div class="urgent-card"><strong>Urgent: ${item.name}</strong><p>${item.urgentReason}</p></div>`).join('');
   $('#savedRecordsList').innerHTML = state.records.length ? state.records.slice().reverse().map((item) => `<div class="agenda-row"><span class="agenda-dot ${item.urgent ? 'urgent' : ''}"></span><div><strong>${item.name}</strong><span>${item.bp} · ${item.symptoms}</span></div></div>`).join('') : '<div class="agenda-row"><span class="agenda-dot"></span><div><strong>No records yet</strong><span>Confirmed visits will appear here.</span></div></div>';
 }
 function renderSupervisor() {
-  const alerts = state.alerts.length ? state.alerts : state.records.filter((item) => item.urgent).map((item) => ({ ...item, visitId: item.id, status: 'open', patientName: item.name, reason: item.urgentReason }));
+  const alerts = state.alertsLoaded ? state.alerts : state.records.filter((item) => item.urgent).map((item) => ({ ...item, visitId: item.id, status: 'open', patientName: item.name, reason: item.urgentReason }));
   const activeAlerts = alerts.filter((item) => item.status !== 'resolved');
   $('#supervisorUrgent').textContent = activeAlerts.length;
   $('#supervisorSaved').textContent = state.records.length;
@@ -194,10 +199,10 @@ document.addEventListener('click', (event) => {
   const action = event.target.closest('[data-alert-status]');
   if (!action) return;
   const { alertId, alertStatus } = action.dataset;
-  const alert = state.alerts.find((item) => item.id === alertId || item.visitId === alertId);
+  const alert = state.alerts.find((item) => item.id === alertId || item.visitId === alertId) || state.records.find((item) => item.id === alertId);
   if (alert) alert.status = alertStatus;
   renderSupervisor();
-  if (window.boltiCloud?.updateAlertStatus) window.boltiCloud.updateAlertStatus(alertId, alertStatus).catch(() => showToast('Status saved locally. It will update when online.'));
+  if (alert && window.boltiCloud?.updateAlertStatus) window.boltiCloud.updateAlertStatus({ ...alert, id: alertId, visitId: alert.visitId || alert.id }, alertStatus).catch(() => showToast('Status saved locally. It will update when online.'));
 });
 $('#extractButton').addEventListener('click', createRecord);
 $('#demoButton').addEventListener('click', () => { $('#noteInput').value = demoNote; showToast('Demo visit added. Create the record to continue.'); });
@@ -213,6 +218,7 @@ window.addEventListener('bolti-cloud-ready', () => {
   syncPendingVisits().catch(() => {});
   window.boltiCloud.onAlerts((alerts) => {
     state.alerts = alerts;
+    state.alertsLoaded = true;
     renderHome();
     if ($('#supervisorView').classList.contains('active')) renderSupervisor();
   });
