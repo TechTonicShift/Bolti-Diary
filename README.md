@@ -8,6 +8,8 @@ Bolti Diary picks out each detail, reads the numbers back for confirmation, fill
 
 Built for *Build for Bharat* (Scaler × Wispr Flow), Healthcare theme.
 
+**Live demo:** https://bolti-diary.onrender.com (free instance: the first load after idle can take ~50 s; demo data resets on restart). Use Chrome for the microphone.
+
 ## Run it
 
 ```bash
