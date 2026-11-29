@@ -49,16 +49,19 @@
         <section id="recordView" class="view">
           <div class="page-heading"><button class="back-button" data-navigate="home" type="button">←</button><div><p class="eyebrow">NEW HOME VISIT</p><h1>Tell me what happened.</h1></div></div>
           <div class="record-card">
-            <div id="recordingOrb" class="recording-orb"><span>●</span></div>
-            <p id="recordingHint" class="recording-hint">Tap to start speaking</p>
-            <button id="recordButton" class="record-button" type="button">Tap to speak</button>
-            <p id="speechStatus" class="status-text">You can speak in your selected language.</p>
+            <div class="flow-mark">⌁</div>
+            <p class="recording-hint">Use Wispr Flow to capture the visit.</p>
+            <ol class="flow-steps">
+              <li>Tap the note area below.</li>
+              <li>Hold your device's <b>Fn</b> key to start Wispr Flow.</li>
+              <li>Speak naturally, then release <b>Fn</b>.</li>
+            </ol>
+            <p class="status-text">Flow writes the visit note here. Bolti Diary creates a record only after your confirmation.</p>
           </div>
-          <div class="or-divider"><span>or type your note</span></div>
           <label class="sr-only" for="noteInput">Visit note</label>
-          <textarea id="noteInput" rows="4" placeholder="Example: Sunita, seven months pregnant, BP 140 by 95, swelling in her feet, gave iron tablets."></textarea>
+          <textarea id="noteInput" rows="5" placeholder="Tap here, hold Fn for Wispr Flow, then describe the visit."></textarea>
           <button id="extractButton" class="primary-button full-width" type="button">Create record <span>→</span></button>
-          <button id="demoButton" class="secondary-button full-width" type="button">Use demo visit</button>
+          <button id="demoButton" class="secondary-button full-width" type="button">Fill a demo visit</button>
           <p class="privacy-note">Your record is saved only after you review and confirm it.</p>
         </section>
 

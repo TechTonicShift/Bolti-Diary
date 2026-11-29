@@ -2,7 +2,6 @@ const state = {
   language: localStorage.getItem('bolti-language') || 'en-IN',
   records: JSON.parse(localStorage.getItem('bolti-records') || '[]'),
   current: null,
-  recognition: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -87,17 +86,6 @@ function renderSupervisor() {
   $('#supervisorList').innerHTML = state.records.length ? state.records.slice().reverse().map((item) => `<article class="supervisor-card ${item.urgent ? 'urgent' : ''}"><h3>${item.name} <span class="tag ${item.urgent ? 'urgent' : ''}">${item.urgent ? 'URGENT' : 'SAVED'}</span></h3><p>${item.pregnancy} · BP ${item.bp} · ${item.symptoms}</p>${item.urgent ? `<p>${item.urgentReason}</p>` : ''}</article>`).join('') : '<div class="agenda-row"><span class="agenda-dot"></span><div><strong>No cases in the queue</strong><span>Confirmed records appear here.</span></div></div>';
 }
 function speak(text) { if (!('speechSynthesis' in window)) { showToast('Speech playback is unavailable in this browser.'); return; } speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.lang = state.language; utterance.rate = .92; speechSynthesis.speak(utterance); }
-function startRecognition() {
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) { showToast('Speech recognition is unavailable here. You can type the visit note.'); $('#noteInput').focus(); return; }
-  if (state.recognition) { state.recognition.stop(); return; }
-  const recognition = new Recognition(); state.recognition = recognition; recognition.lang = state.language; recognition.continuous = false; recognition.interimResults = true;
-  $('#recordingOrb').classList.add('recording'); $('#recordButton').textContent = 'Listening… tap to stop'; $('#recordingHint').textContent = 'Listening to your visit note';
-  recognition.onresult = (event) => { $('#noteInput').value = Array.from(event.results).map((result) => result[0].transcript).join(''); };
-  recognition.onerror = () => { showToast('I could not hear that. Try again or type your note.'); };
-  recognition.onend = () => { state.recognition = null; $('#recordingOrb').classList.remove('recording'); $('#recordButton').textContent = 'Tap to speak'; $('#recordingHint').textContent = $('#noteInput').value ? 'Your note is ready to review' : 'Tap to start speaking'; };
-  recognition.start();
-}
 function answerQuestion() {
   const question = normalise($('#questionInput').value);
   const card = $('#answerCard'); let answer;
@@ -112,7 +100,6 @@ function answerQuestion() {
 function updateNetwork() { const online = navigator.onLine; $('#networkState').textContent = online ? '● Online' : '● Offline queue'; $('#networkState').classList.toggle('online', online); $('#networkState').classList.toggle('offline', !online); if (online && state.records.some((item) => !item.synced)) { state.records.forEach((item) => item.synced = true); saveRecords(); showToast('Queued records are synced.'); renderHome(); } }
 
 document.addEventListener('click', (event) => { const target = event.target.closest('[data-navigate]'); if (target) navigate(target.dataset.navigate); });
-$('#recordButton').addEventListener('click', startRecognition);
 $('#extractButton').addEventListener('click', createRecord);
 $('#demoButton').addEventListener('click', () => { $('#noteInput').value = demoNote; showToast('Demo visit added. Create the record to continue.'); });
 $('#editRecordButton').addEventListener('click', () => { $('#noteInput').value = state.current.note; navigate('record'); });
