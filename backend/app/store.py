@@ -1,0 +1,370 @@
+"""Register database. One confirmed visit fans out into every register it belongs to.
+
+SQLite keeps `docker compose up` key-free and offline-friendly. The interface is small
+(save_visit / list_* / update_alert) so a Firestore implementation can replace it on Cloud Run.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import threading
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from . import rules
+
+DB_PATH = Path(os.environ.get("BOLTI_DB", Path(__file__).resolve().parents[1] / "data" / "bolti.db"))
+_lock = threading.RLock()
+
+REGISTERS = ["home_visit", "anc", "medicine", "child_growth", "high_risk"]
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, name TEXT, role TEXT, village TEXT, pin TEXT, language TEXT, phone TEXT,
+  supervisor_id TEXT, last_seen TEXT);
+CREATE TABLE IF NOT EXISTS beneficiaries (
+  id TEXT PRIMARY KEY, worker_id TEXT, name TEXT, name_latin TEXT, kind TEXT, village TEXT, phone TEXT,
+  husband TEXT, pregnancy_months REAL, months_recorded_on TEXT, child_age_months REAL,
+  last_visit_at TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS visits (
+  id TEXT PRIMARY KEY, client_id TEXT UNIQUE, worker_id TEXT, beneficiary_id TEXT, transcript TEXT,
+  language TEXT, fields TEXT, risk TEXT, source TEXT, created_at TEXT, synced_at TEXT);
+CREATE TABLE IF NOT EXISTS register_entries (
+  id TEXT PRIMARY KEY, register TEXT, visit_id TEXT, worker_id TEXT, beneficiary_id TEXT, data TEXT,
+  created_at TEXT);
+CREATE TABLE IF NOT EXISTS alerts (
+  id TEXT PRIMARY KEY, visit_id TEXT, worker_id TEXT, beneficiary_id TEXT, level TEXT, reasons TEXT,
+  status TEXT, history TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE INDEX IF NOT EXISTS idx_visits_worker ON visits(worker_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_reg ON register_entries(register, worker_id, created_at);
+"""
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(dt: datetime | None = None) -> str:
+    return (dt or now()).isoformat(timespec="seconds")
+
+
+def _conn() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+_db: sqlite3.Connection | None = None
+
+
+def db() -> sqlite3.Connection:
+    global _db
+    if _db is None:
+        _db = _conn()
+        _db.executescript(SCHEMA)
+    return _db
+
+
+def _row(r: sqlite3.Row | None) -> dict[str, Any] | None:
+    if r is None:
+        return None
+    d = dict(r)
+    for k in ("fields", "risk", "data", "reasons", "history"):
+        if k in d and isinstance(d[k], str):
+            d[k] = json.loads(d[k])
+    return d
+
+
+def meta(key: str, default: str | None = None) -> str | None:
+    r = db().execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    return r["value"] if r else default
+
+
+def set_meta(key: str, value: str) -> None:
+    with _lock:
+        db().execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", (key, value))
+        db().commit()
+
+
+# ---------------------------------------------------------------- users
+
+def get_user(user_id: str) -> dict | None:
+    return _row(db().execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone())
+
+
+def list_users(role: str | None = None) -> list[dict]:
+    q = "SELECT id,name,role,village,language,phone,last_seen FROM users"
+    rows = db().execute(q + (" WHERE role=?" if role else "") + " ORDER BY role DESC, name", (role,) if role else ()).fetchall()
+    return [dict(r) for r in rows]
+
+
+def touch_user(user_id: str) -> None:
+    with _lock:
+        db().execute("UPDATE users SET last_seen=? WHERE id=?", (iso(), user_id))
+        db().commit()
+
+
+# ---------------------------------------------------------------- beneficiaries
+
+def _norm(name: str | None) -> str:
+    return re.sub(r"[^a-zऀ-ॿ ]", "", (name or "").lower()).strip()
+
+
+def current_months(b: dict) -> float | None:
+    if b.get("pregnancy_months") is None or not b.get("months_recorded_on"):
+        return b.get("pregnancy_months")
+    days = (date.today() - date.fromisoformat(b["months_recorded_on"][:10])).days
+    return round(min(10.0, b["pregnancy_months"] + days / 30.4), 1)
+
+
+def list_beneficiaries(worker_id: str | None = None) -> list[dict]:
+    q = "SELECT * FROM beneficiaries" + (" WHERE worker_id=?" if worker_id else "") + " ORDER BY name"
+    out = []
+    for r in db().execute(q, (worker_id,) if worker_id else ()).fetchall():
+        b = dict(r)
+        b["current_months"] = current_months(b)
+        out.append(b)
+    return out
+
+
+def find_beneficiary(worker_id: str, name: str | None, name_latin: str | None = None) -> dict | None:
+    """Match spoken names like "Sunita" or "सुनीता" to "Sunita Devi"."""
+    cands = list_beneficiaries(worker_id)
+    keys = {k for k in (_norm(name), _norm(name_latin)) if k}
+    if not keys:
+        return None
+    for b in cands:  # exact full name
+        if {_norm(b["name"]), _norm(b["name_latin"])} & keys:
+            return b
+    firsts = {k.split()[0] for k in keys}
+    hits = [b for b in cands if {(_norm(b["name"]).split() or [""])[0], (_norm(b["name_latin"]).split() or [""])[0]} & firsts]
+    return hits[0] if len(hits) == 1 else None
+
+
+def get_beneficiary(bid: str) -> dict | None:
+    b = _row(db().execute("SELECT * FROM beneficiaries WHERE id=?", (bid,)).fetchone())
+    if not b:
+        return None
+    b["current_months"] = current_months(b)
+    b["visits"] = [_row(r) for r in db().execute(
+        "SELECT * FROM visits WHERE beneficiary_id=? ORDER BY created_at DESC", (bid,)).fetchall()]
+    b["alerts"] = [_row(r) for r in db().execute(
+        "SELECT * FROM alerts WHERE beneficiary_id=? ORDER BY created_at DESC", (bid,)).fetchall()]
+    return b
+
+
+def _create_beneficiary(worker_id: str, fields: dict, when: datetime) -> dict:
+    worker = get_user(worker_id) or {}
+    kind = fields.get("beneficiary_type") or ("pregnant" if fields.get("pregnancy_months") else "other")
+    b = {
+        "id": "b_" + uuid.uuid4().hex[:10], "worker_id": worker_id,
+        "name": (fields.get("patient_name") or "New beneficiary").strip(),
+        "name_latin": (fields.get("patient_name_latin") or fields.get("patient_name") or "").strip(),
+        "kind": kind, "village": worker.get("village"), "phone": None, "husband": None,
+        "pregnancy_months": None, "months_recorded_on": None, "child_age_months": None,
+        "last_visit_at": None, "created_at": iso(when),
+    }
+    db().execute("INSERT INTO beneficiaries VALUES (:id,:worker_id,:name,:name_latin,:kind,:village,:phone,:husband,"
+                 ":pregnancy_months,:months_recorded_on,:child_age_months,:last_visit_at,:created_at)", b)
+    return b
+
+
+# ---------------------------------------------------------------- visits → registers
+
+def _summary(fields: dict, lang: str = "en") -> str:
+    parts = []
+    if fields.get("pregnancy_months"):
+        parts.append(f"{fields['pregnancy_months']} months pregnant")
+    if fields.get("systolic") and fields.get("diastolic"):
+        parts.append(f"BP {fields['systolic']}/{fields['diastolic']}")
+    labels = rules.RULES["symptom_codes"]
+    for code in fields.get("symptoms") or []:
+        parts.append(labels.get(code, labels["other"])["en"])
+    for m in fields.get("medicines") or []:
+        parts.append(f"gave {m.get('name')}" + (f" ×{m['quantity']}" if m.get("quantity") else ""))
+    return ", ".join(parts) or (fields.get("notes") or "Home visit")
+
+
+def save_visit(worker_id: str, payload: dict, when: datetime | None = None) -> dict:
+    """Write one confirmed visit to every register. Idempotent on client_id (offline retries)."""
+    with _lock:
+        conn = db()
+        client_id = payload.get("client_id") or uuid.uuid4().hex
+        existing = conn.execute("SELECT id FROM visits WHERE client_id=?", (client_id,)).fetchone()
+        if existing:
+            return get_visit(existing["id"]) | {"duplicate": True}
+
+        fields = payload.get("fields") or {}
+        when = when or (datetime.fromisoformat(payload["recorded_at"]) if payload.get("recorded_at") else now())
+        risk = rules.evaluate(fields)  # server is authoritative; never trust the client's risk
+        b = None
+        if payload.get("beneficiary_id"):
+            b = _row(conn.execute("SELECT * FROM beneficiaries WHERE id=? AND worker_id=?",
+                                  (payload["beneficiary_id"], worker_id)).fetchone())
+        b = b or find_beneficiary(worker_id, fields.get("patient_name"), fields.get("patient_name_latin"))
+        b = b or _create_beneficiary(worker_id, fields, when)
+
+        kind = fields.get("beneficiary_type") or b["kind"]
+        if fields.get("pregnancy_months"):
+            kind = "pregnant"
+        updates = {"last_visit_at": iso(when), "kind": kind}
+        if fields.get("pregnancy_months"):
+            updates |= {"pregnancy_months": fields["pregnancy_months"], "months_recorded_on": when.date().isoformat()}
+        if fields.get("child_age_months"):
+            updates["child_age_months"] = fields["child_age_months"]
+        conn.execute("UPDATE beneficiaries SET " + ",".join(f"{k}=?" for k in updates) + " WHERE id=?",
+                     (*updates.values(), b["id"]))
+
+        vid = "v_" + uuid.uuid4().hex[:12]
+        conn.execute("INSERT INTO visits VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+            vid, client_id, worker_id, b["id"], payload.get("transcript", ""), payload.get("language", "en-IN"),
+            json.dumps(fields, ensure_ascii=False), json.dumps(risk, ensure_ascii=False),
+            payload.get("source", "voice"), iso(when), iso()))
+
+        def reg(register: str, data: dict) -> None:
+            conn.execute("INSERT INTO register_entries VALUES (?,?,?,?,?,?,?)", (
+                "r_" + uuid.uuid4().hex[:12], register, vid, worker_id, b["id"],
+                json.dumps(data, ensure_ascii=False), iso(when)))
+
+        name = b["name"]
+        reg("home_visit", {"name": name, "kind": kind, "summary": _summary(fields), "risk": risk["level"]})
+        if kind == "pregnant" or fields.get("systolic") or fields.get("pregnancy_months"):
+            reg("anc", {"name": name, "months": fields.get("pregnancy_months"),
+                        "bp": f"{fields['systolic']}/{fields['diastolic']}" if fields.get("systolic") and fields.get("diastolic") else None,
+                        "weight_kg": fields.get("weight_kg"), "hemoglobin": fields.get("hemoglobin"),
+                        "symptoms": fields.get("symptoms") or [], "risk": risk["level"]})
+        for med in fields.get("medicines") or []:
+            reg("medicine", {"name": name, "medicine": med.get("name"), "quantity": med.get("quantity")})
+        if kind == "child" or fields.get("muac_cm") or fields.get("child_age_months"):
+            reg("child_growth", {"name": name, "age_months": fields.get("child_age_months"),
+                                 "weight_kg": fields.get("weight_kg"), "muac_cm": fields.get("muac_cm"), "risk": risk["level"]})
+        alert_id = None
+        if risk["level"] == "refer":
+            reg("high_risk", {"name": name, "reasons": [r["text"]["en"] for r in risk["reasons"] if r["level"] == "refer"],
+                              "action": "Same-day PHC referral"})
+            alert_id = "a_" + uuid.uuid4().hex[:10]
+            conn.execute("INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?,?)", (
+                alert_id, vid, worker_id, b["id"], "refer",
+                json.dumps([r for r in risk["reasons"] if r["level"] == "refer"], ensure_ascii=False), "open",
+                json.dumps([{"status": "open", "at": iso(when), "by": worker_id, "note": "Raised by danger-sign rules"}]),
+                iso(when), iso(when)))
+        conn.commit()
+        visit = get_visit(vid)
+        visit["alert_id"] = alert_id
+        visit["registers"] = [r["register"] for r in conn.execute(
+            "SELECT register FROM register_entries WHERE visit_id=?", (vid,)).fetchall()]
+        return visit
+
+
+def get_visit(vid: str) -> dict:
+    v = _row(db().execute("SELECT v.*, b.name AS beneficiary_name FROM visits v JOIN beneficiaries b ON b.id=v.beneficiary_id WHERE v.id=?", (vid,)).fetchone())
+    return v or {}
+
+
+def list_visits(worker_id: str | None = None, since: str | None = None, limit: int = 200) -> list[dict]:
+    q = "SELECT v.*, b.name AS beneficiary_name FROM visits v JOIN beneficiaries b ON b.id=v.beneficiary_id WHERE 1=1"
+    args: list[Any] = []
+    if worker_id:
+        q += " AND v.worker_id=?"; args.append(worker_id)
+    if since:
+        q += " AND v.created_at>=?"; args.append(since)
+    q += " ORDER BY v.created_at DESC LIMIT ?"; args.append(limit)
+    return [_row(r) for r in db().execute(q, args).fetchall()]
+
+
+def list_register(register: str, worker_id: str | None = None, limit: int = 300) -> list[dict]:
+    q = "SELECT r.*, u.name AS worker_name FROM register_entries r JOIN users u ON u.id=r.worker_id WHERE register=?"
+    args: list[Any] = [register]
+    if worker_id:
+        q += " AND r.worker_id=?"; args.append(worker_id)
+    q += " ORDER BY r.created_at DESC LIMIT ?"; args.append(limit)
+    return [_row(r) for r in db().execute(q, args).fetchall()]
+
+
+# ---------------------------------------------------------------- alerts
+
+def list_alerts(worker_id: str | None = None, status: str | None = None) -> list[dict]:
+    q = ("SELECT a.*, b.name AS beneficiary_name, b.phone AS beneficiary_phone, b.village, u.name AS worker_name, "
+         "u.phone AS worker_phone, v.fields AS fields FROM alerts a JOIN beneficiaries b ON b.id=a.beneficiary_id "
+         "JOIN users u ON u.id=a.worker_id JOIN visits v ON v.id=a.visit_id WHERE 1=1")
+    args: list[Any] = []
+    if worker_id:
+        q += " AND a.worker_id=?"; args.append(worker_id)
+    if status == "active":
+        q += " AND a.status!='resolved'"
+    elif status:
+        q += " AND a.status=?"; args.append(status)
+    q += " ORDER BY CASE a.status WHEN 'open' THEN 0 WHEN 'contacted' THEN 1 WHEN 'referred' THEN 2 ELSE 3 END, a.created_at DESC"
+    return [_row(r) for r in db().execute(q, args).fetchall()]
+
+
+def update_alert(alert_id: str, status: str, by: str, note: str = "") -> dict | None:
+    if status not in ("open", "contacted", "referred", "resolved"):
+        raise ValueError("invalid status")
+    with _lock:
+        a = _row(db().execute("SELECT * FROM alerts WHERE id=?", (alert_id,)).fetchone())
+        if not a:
+            return None
+        history = a["history"] + [{"status": status, "at": iso(), "by": by, "note": note}]
+        db().execute("UPDATE alerts SET status=?, history=?, updated_at=? WHERE id=?",
+                     (status, json.dumps(history, ensure_ascii=False), iso(), alert_id))
+        db().commit()
+    return next((x for x in list_alerts() if x["id"] == alert_id), None)
+
+
+# ---------------------------------------------------------------- planning
+
+def visit_interval_days(b: dict) -> int:
+    if b["kind"] == "pregnant":
+        m = current_months(b) or 0
+        return 7 if m >= 8 else 14 if m >= 7 else 30
+    return 30
+
+
+def due_today(worker_id: str) -> list[dict]:
+    """Beneficiaries due a visit today, most urgent first."""
+    today = date.today()
+    active = {a["beneficiary_id"]: a for a in list_alerts(worker_id, "active")}
+    out = []
+    for b in list_beneficiaries(worker_id):
+        if b["kind"] == "pregnant" and (current_months(b) or 0) >= 9.7:
+            continue  # likely delivered; needs a postnatal entry instead
+        last = date.fromisoformat(b["last_visit_at"][:10]) if b["last_visit_at"] else None
+        due = (last + timedelta(days=visit_interval_days(b))) if last else today
+        reason = None
+        if b["id"] in active and last and last < today:
+            reason, priority = "referral_followup", 0
+        elif due <= today:
+            reason, priority = ("overdue" if (today - due).days > 3 else "due"), 1
+        if reason:
+            out.append({"beneficiary": b, "reason": reason, "priority": priority,
+                        "days_overdue": max(0, (today - due).days), "last_visit": b["last_visit_at"]})
+    return sorted(out, key=lambda x: (x["priority"], -x["days_overdue"]))
+
+
+def worker_stats(worker_id: str) -> dict:
+    start = datetime.combine(date.today(), datetime.min.time()).astimezone().astimezone(timezone.utc)
+    today_visits = list_visits(worker_id, since=iso(start))
+    return {
+        "visits_today": len(today_visits),
+        "active_alerts": len(list_alerts(worker_id, "active")),
+        "due_today": len(due_today(worker_id)),
+        "beneficiaries": len(list_beneficiaries(worker_id)),
+    }
+
+
+def reset() -> None:
+    global _db
+    with _lock:
+        if _db is not None:
+            _db.close()
+            _db = None
+        if DB_PATH.exists():
+            DB_PATH.unlink()
+        db()

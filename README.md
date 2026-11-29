@@ -1,35 +1,124 @@
-# Bolti Diary
+# Bolti Diary · बोलती डायरी
 
-Bolti Diary is a mobile-friendly, voice-first visit register for ASHA and Anganwadi workers. A worker focuses the visit note, holds the device's Fn key to dictate with Wispr Flow, checks the extracted record, confirms it, and gets an immediate referral alert when a fixed safety rule is met.
+**A voice-first register for ASHA and Anganwadi workers.** After a home visit, the worker speaks one sentence in her own language:
 
-## Run locally
+> “Sunita, seven months pregnant, BP 140 by 95, swelling in her feet, gave iron tablets.”
+
+Bolti Diary picks out each detail, reads the numbers back for confirmation, fills every register at once and flags danger signs (“Send Sunita to the PHC today”). Each morning it gives a spoken briefing.
+
+Built for *Build for Bharat* (Scaler × Wispr Flow), Healthcare theme.
+
+## Run it
 
 ```bash
 docker compose up --build
 ```
 
-Open [http://localhost:8080](http://localhost:8080).
+Open **http://localhost:8080** and sign in with a demo profile. The demo PINs are shown on screen: Asha Devi `1111`, Kavita Pawar `2222`, supervisor Dr. Meera Iyer `9999`.
 
-Do not open `index.html` directly from Finder or with a `file://` URL. Gemini extraction runs through the local server at `http://localhost:8080`.
+No API keys are needed. Without a key, extraction, danger alerts, briefings and record questions run on built-in rules. To turn on Gemini, copy `.env.example` to `.env`, set `GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/apikey)) and run the command again.
 
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to enable Gemini-based extraction. The key is read only by the local server and is never sent to the browser or committed to Git. Without a key, the app uses its deterministic extraction fallback.
+> Use Chrome or Edge for live browser speech recognition. In other browsers, recording falls back to Gemini transcription (needs a key) or typing. Wispr Flow dictation works in the visit box too.
 
-For shared storage, fill in the six `FIREBASE_*` values from the Firebase web-app configuration. On save, the app assigns a client-generated visit ID, immediately writes the visit to IndexedDB, and synchronises it to Firestore when it is online. This prevents a retry from creating a duplicate visit. Urgent visits create a matching `risk_alerts/{visitId}` record, which the supervisor view reads live and can mark `open`, `contacted`, or `resolved`.
+## Features
 
-## Demo flow
+| # | Feature | What it does |
+|---|---|---|
+| 1 | **Voice entry** | Tap the mic and speak. Live transcript, auto-stop on silence, audio-level ring. English, Hindi, Marathi and Hinglish. |
+| 2 | **Smart extraction** | An ADK agent on Gemini turns speech into fields: name, months, BP, weight, Hb, MUAC, symptoms (with negation: “no swelling”), medicines with quantities. Spoken numbers work (“एक सौ चालीस बटा पचानवे” → 140/95). It asks for missing items (“What was her BP?”). Offline, on-phone rules do the same job. |
+| 3 | **Read-back** | Reads the values back in the worker's language, highlighting each line. She says **“haan / हो / yes”** to save, or speaks a correction (“BP 130 by 85”). Every line can also be fixed by tapping. |
+| 4 | **Register auto-fill** | One confirmed visit writes to every register it belongs to: Home visits, Pregnant women (ANC), Medicine given, Child growth, High risk & referral. Export to CSV or print. |
+| 5 | **Danger alerts** | Fixed thresholds from the MCP card danger signs (BP ≥ 140/90, bleeding, fits, blurred vision, severe headache, Hb < 7, MUAC < 11.5 cm…). They raise a same-day PHC referral, with one-tap calls to 108 and the supervisor. |
+| 6 | **Morning briefing** | A spoken summary: urgent referrals first, then visits due today (ANC schedule: monthly, every 2 weeks in month 7, weekly from month 8). |
+| 7 | **Voice questions** | “Who needs follow-up today? Only names.” “What was Sunita's last BP?” The agent answers from her records only, using tools, and speaks the answer. |
+| 8 | **Supervisor view** | A live queue of flagged cases across workers: Open → Contacted → Reached PHC → Closed, with notes and history, plus worker activity. |
 
-1. Open **Record**, hold **Fn**, and speak the visit naturally with Wispr Flow. There is no visible dictation editor.
-2. After you release **Fn**, Bolti automatically turns the voice operation into a structured record.
-3. Review the visible **System interpretation** before saving the record.
-4. Press **Confirm & save**. The BP and swelling rule creates a same-day PHC referral.
-5. In **Ask**, hold **Fn** and speak a question such as “Give me only names of people who need follow-up.” Gemini follows the requested answer format. **Supervisor** shows urgent follow-ups; mark an item **Contacted** or **Resolved** to share its status through Firestore.
+Also included:
+- **Works offline.** The app shell is cached. Visits queue in IndexedDB and sync when the phone reconnects, with no duplicates.
+- **Role-based access.** Workers only see their own beneficiaries; only a supervisor can close a referral.
+- **Fully translated.** The whole interface is in English, हिंदी and मराठी.
 
-## Safety and prototype scope
+## How the agent works
 
-This prototype documents information and surfaces fixed danger-sign rules. It does not diagnose, prescribe, or replace clinical judgement. Nothing is saved until the worker confirms the extracted record.
+Built with the **Google Agent Development Kit (ADK)** on **Gemini** (`gemini-3.5-flash-lite` by default, about 1 second per step).
 
-The connected Firebase project is currently in Firebase's 30-day **test mode** to make the hackathon demo work without account sign-in. Do not place real patient data in it. Before any real-world use, add Firebase Authentication, role-based Firestore rules, audit logging, and a clinical/privacy review.
+```mermaid
+flowchart LR
+  A[1 Speak] --> B[2 Transcribe<br/>browser STT / Gemini]
+  B --> C[3 Understand<br/>ADK agent + Gemini<br/>JSON schema]
+  C --> D[4 Verify<br/>read-back, worker says yes]
+  D -- correction --> C
+  D -- yes --> E[5 Record<br/>all registers]
+  E --> F[6 Protect<br/>fixed danger rules]
+  F --> G[7 Alert<br/>same-day PHC referral]
+  G --> H[8 Follow up<br/>supervisor queue + briefing]
+```
 
-## Built-in languages
+| Agent step | What it does | Where |
+|---|---|---|
+| Understand | Transcript → structured fields; asks if something is missing | `bolti_understand` LlmAgent, `output_schema` (`backend/app/agent.py`) |
+| Verify | Reads values back and waits for “yes” | Phone (`web/js/app.js`): nothing is saved without confirmation |
+| Record | Writes the confirmed visit to every register in one transaction | `store.save_visit` |
+| Protect | Checks danger signs; never decided by the model | `rules.py` + `shared/danger_rules.json` (same file runs on the phone) |
+| Remember | Answers questions and builds briefings from past visits | `bolti_assistant` LlmAgent with tools, one ADK session per worker per day |
 
-The interface supports English, Hindi, and Marathi voice-recognition locale selection. The deterministic extraction recognises both digit-based and common English phrasing. A production deployment would connect the same user journey to an approved transcription and language-understanding service, authenticated storage, and role-based access control.
+**Guardrails.** Nothing is saved without confirmation. The agent does not diagnose or advise. The server re-checks risk and ignores what the client sends. Access is restricted by role.
+
+## Architecture
+
+```
+Phone (PWA)                         Server (FastAPI, Docker / Cloud Run)
+├─ Mic → Web Speech API ──┐         ├─ /api/extract   → ADK agent (Gemini)
+│        or MediaRecorder ┼────────►├─ /api/transcribe→ Gemini audio
+├─ Confirm + read-back    │         ├─ /api/tts       → Gemini TTS (hi/mr voices)
+│   (speechSynthesis)     │         ├─ /api/visits    → registers + rules → alerts
+├─ On-phone rules + extraction      ├─ /api/briefing, /api/ask → ADK agent + tools
+└─ IndexedDB offline queue          └─ SQLite register database (volume /data)
+```
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | empty | Turns on Gemini features. Optional. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Extraction, questions, briefing, transcription |
+| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Spoken read-back where the phone has no Hindi/Marathi voice |
+| `BOLTI_DEMO` | `true` | Shows demo PINs and allows “Reset demo data” |
+
+## Deploy to Cloud Run
+
+```bash
+gcloud run deploy bolti-diary --source . --region asia-south1 --allow-unauthenticated \
+  --set-env-vars GEMINI_API_KEY=YOUR_KEY
+```
+
+The container listens on `$PORT`. SQLite on Cloud Run is per instance and is lost when the instance restarts, so it suits a demo. For a pilot, use `--max-instances 1` with a mounted volume, or move the store to Firestore (see Roadmap).
+
+## Tests
+
+```bash
+pip install -r backend/requirements.txt pytest httpx
+python -m pytest tests -q            # API, roles, registers, alerts, idempotent sync, fallbacks
+node tests/local_extract.test.mjs    # offline extraction + rules in en/hi/mr
+```
+
+## Project layout
+
+```
+backend/app/   main.py (API) · agent.py (ADK agents, Gemini speech) · store.py (registers)
+               rules.py (danger signs) · fallback.py (no-key briefing/answers) · seed.py (demo data)
+shared/        danger_rules.json (one rule set for server and phone)
+web/           index.html · css/app.css · js/{app,voice,api,i18n,rules,extract-local}.js · sw.js
+tests/         test_api.py · local_extract.test.mjs
+```
+
+## Safety and scope
+
+This is a prototype. It records information and applies fixed danger-sign rules for referral. It does not diagnose, prescribe or replace clinical judgement. The thresholds in `shared/danger_rules.json` must be reviewed by the district clinical team before field use. All demo people are fictional; do not enter real patient data in demo mode.
+
+## Roadmap
+
+- Firestore store and ADK Agent Runtime deployment with Memory Bank (the code keeps the store and agent behind small interfaces for this)
+- More languages (Bhojpuri, Bengali, Odia, Telugu…) and an IVR line for workers without smartphones
+- Export in the exact formats of state HMIS / Poshan Tracker registers
+- 3-month pilot: 50 workers with Bolti Diary vs 50 without, measuring documentation time, completeness and time to referral
