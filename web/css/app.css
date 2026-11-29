@@ -68,6 +68,11 @@ body[data-route="record"] #view, body[data-route="saved"] #view { padding-bottom
 .btn.round { width: 52px; height: 52px; min-height: 0; padding: 0; border-radius: 50%; }
 .btn.grow { flex: 1; }
 .danger-text { color: var(--refer); }
+.btn.wa { background: #1f8a4c; color: #fff; }
+.btn.wa:hover { background: #18723f; }
+.btn.small.wa { min-height: 38px; }
+.wa-hint { font-size: 13px; color: #7d1d16; opacity: .8; }
+.wa-row .btn { min-height: 40px; padding: 0 12px; font-size: 14px; }
 .icon-btn { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: var(--ink); }
 .icon-btn:hover { background: #e9edf4; }
 .icon-btn.solid { background: var(--ink); color: #fff; }

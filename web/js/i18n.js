@@ -1,6 +1,9 @@
 // Interface text in English, Hindi and Marathi. Workers use the app in their own language end to end.
 const S = {
   en: {
+    wa_family: 'WhatsApp family', wa_supervisor: 'WhatsApp supervisor', wa_worker: 'WhatsApp {name}', wa_hint: 'Opens WhatsApp with the message ready. Check it, then tap Send.',
+    wa_family_msg: 'Namaste. This is {worker}, ASHA worker, {village}. At today\'s check-up, {name} showed danger signs: {reasons}. Please take her to {phc} today. For a free ambulance, call 108. Please bring her MCP card. Call me if you need help.',
+    wa_family_from_sup_msg: 'Namaste. This is {sup}, {phc}. {name} needs to come to {phc} today because of danger signs: {reasons}. For a free ambulance, call 108. Please bring her MCP card.',
     app_name: 'Bolti Diary', tagline: 'Speak the visit. The register fills itself.',
     login_title: 'Who is using Bolti today?', login_pin: 'Enter your 4-digit PIN', demo_pin: 'Demo PIN {pin}', sign_in: 'Sign in', wrong_pin: 'That PIN is not right. Try again.',
     role_worker: 'ASHA / Anganwadi worker', role_supervisor: 'PHC supervisor', back: 'Back',
@@ -52,6 +55,9 @@ const S = {
     and: 'and', open_profile: 'Open record',
   },
   hi: {
+    wa_family: 'परिवार को WhatsApp', wa_supervisor: 'सुपरवाइज़र को WhatsApp', wa_worker: '{name} को WhatsApp', wa_hint: 'संदेश तैयार होकर WhatsApp खुलेगा। जाँचें और Send दबाएँ।',
+    wa_family_msg: 'नमस्ते। मैं {worker}, आशा कार्यकर्ता, {village} से। आज की जाँच में {name} में खतरे के लक्षण मिले हैं: {reasons}। कृपया उन्हें आज ही {phc} ले जाएँ। मुफ़्त एम्बुलेंस के लिए 108 पर फ़ोन करें। MCP कार्ड साथ लाएँ। मदद चाहिए तो मुझे फ़ोन करें।',
+    wa_family_from_sup_msg: 'नमस्ते। मैं {sup}, {phc} से। खतरे के लक्षणों की वजह से {name} को आज ही {phc} आना है: {reasons}। मुफ़्त एम्बुलेंस के लिए 108 पर फ़ोन करें। MCP कार्ड साथ लाएँ।',
     app_name: 'बोलती डायरी', tagline: 'भेंट बोलिए, रजिस्टर अपने आप भरेगा।',
     login_title: 'आज बोलती कौन इस्तेमाल कर रहा है?', login_pin: 'अपना 4 अंकों का पिन डालें', demo_pin: 'डेमो पिन {pin}', sign_in: 'साइन इन', wrong_pin: 'पिन सही नहीं है। फिर से कोशिश करें।',
     role_worker: 'आशा / आंगनवाड़ी कार्यकर्ता', role_supervisor: 'PHC सुपरवाइज़र', back: 'वापस',
@@ -103,6 +109,9 @@ const S = {
     and: 'और', open_profile: 'रिकॉर्ड खोलें',
   },
   mr: {
+    wa_family: 'कुटुंबाला WhatsApp', wa_supervisor: 'पर्यवेक्षकांना WhatsApp', wa_worker: '{name} यांना WhatsApp', wa_hint: 'संदेश तयार करून WhatsApp उघडेल. तपासा आणि Send दाबा.',
+    wa_family_msg: 'नमस्कार. मी {worker}, आशा सेविका, {village}. आजच्या तपासणीत {name} यांच्यात धोक्याची लक्षणे दिसली: {reasons}. कृपया त्यांना आजच {phc} ला घेऊन जा. मोफत रुग्णवाहिकेसाठी 108 वर फोन करा. MCP कार्ड सोबत आणा. मदत हवी असल्यास मला फोन करा.',
+    wa_family_from_sup_msg: 'नमस्कार. मी {sup}, {phc}. धोक्याच्या लक्षणांमुळे {name} यांना आजच {phc} ला यायचे आहे: {reasons}. मोफत रुग्णवाहिकेसाठी 108 वर फोन करा. MCP कार्ड सोबत आणा.',
     app_name: 'बोलती डायरी', tagline: 'भेट बोला, रजिस्टर आपोआप भरेल.',
     login_title: 'आज बोलती कोण वापरत आहे?', login_pin: 'तुमचा 4 अंकी पिन टाका', demo_pin: 'डेमो पिन {pin}', sign_in: 'साइन इन', wrong_pin: 'पिन बरोबर नाही. पुन्हा प्रयत्न करा.',
     role_worker: 'आशा / अंगणवाडी सेविका', role_supervisor: 'PHC पर्यवेक्षक', back: 'मागे',

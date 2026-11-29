@@ -6,21 +6,25 @@ from datetime import datetime, timedelta, timezone
 
 from . import store
 
+# Demo contact number: every demo family and the supervisor point here so WhatsApp alerts
+# can be tried end to end. Override with ALERT_WHATSAPP_NUMBER.
+DEMO_PHONE = store.DEMO_PHONE
+
 USERS = [
-    ("w_asha", "Asha Devi", "worker", "Rampur", "1111", "hi-IN", "+919800000001", "s_meera"),
-    ("w_kavita", "Kavita Pawar", "worker", "Shirur", "2222", "mr-IN", "+919800000002", "s_meera"),
-    ("s_meera", "Dr. Meera Iyer", "supervisor", "PHC Rampur", "9999", "en-IN", "+919800000009", None),
+    ("w_asha", "Asha Devi", "worker", "Rampur", "1111", "hi-IN", DEMO_PHONE, "s_meera"),
+    ("w_kavita", "Kavita Pawar", "worker", "Shirur", "2222", "mr-IN", DEMO_PHONE, "s_meera"),
+    ("s_meera", "Dr. Meera Iyer", "supervisor", "PHC Rampur", "9999", "en-IN", DEMO_PHONE, None),
 ]
 
 BENEFICIARIES = [
     # id, worker, name, latin, kind, months, child_age, husband, phone
-    ("b_sunita", "w_asha", "Sunita Devi", "Sunita Devi", "pregnant", 6.0, None, "Ramesh", "+919811100001"),
-    ("b_seema", "w_asha", "Seema Kumari", "Seema Kumari", "pregnant", 4.0, None, "Suresh", "+919811100002"),
-    ("b_rekha", "w_asha", "Rekha Yadav", "Rekha Yadav", "pregnant", 8.0, None, "Mahesh", "+919811100003"),
-    ("b_anita", "w_asha", "Anita Kushwaha", "Anita Kushwaha", "pregnant", 3.0, None, "Dinesh", "+919811100004"),
-    ("b_ravi", "w_asha", "Ravi (son of Pooja)", "Ravi", "child", None, 9, None, "+919811100005"),
-    ("b_shobha", "w_kavita", "Shobha Jadhav", "Shobha Jadhav", "pregnant", 5.0, None, "Vijay", "+919811100006"),
-    ("b_priya", "w_kavita", "Priya More", "Priya More", "pregnant", 7.0, None, "Sachin", "+919811100007"),
+    ("b_sunita", "w_asha", "Sunita Devi", "Sunita Devi", "pregnant", 6.0, None, "Ramesh", DEMO_PHONE),
+    ("b_seema", "w_asha", "Seema Kumari", "Seema Kumari", "pregnant", 4.0, None, "Suresh", DEMO_PHONE),
+    ("b_rekha", "w_asha", "Rekha Yadav", "Rekha Yadav", "pregnant", 8.0, None, "Mahesh", DEMO_PHONE),
+    ("b_anita", "w_asha", "Anita Kushwaha", "Anita Kushwaha", "pregnant", 3.0, None, "Dinesh", DEMO_PHONE),
+    ("b_ravi", "w_asha", "Ravi (son of Pooja)", "Ravi", "child", None, 9, None, DEMO_PHONE),
+    ("b_shobha", "w_kavita", "Shobha Jadhav", "Shobha Jadhav", "pregnant", 5.0, None, "Vijay", DEMO_PHONE),
+    ("b_priya", "w_kavita", "Priya More", "Priya More", "pregnant", 7.0, None, "Sachin", DEMO_PHONE),
 ]
 
 # (beneficiary, days_ago, transcript, language, fields)

@@ -26,7 +26,19 @@ log = logging.getLogger("bolti")
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 DEMO = os.environ.get("BOLTI_DEMO", "true").lower() != "false"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+ALERT_PHONE = os.environ.get("ALERT_WHATSAPP_NUMBER", "").strip()
+
+
+def _phones(obj):
+    """In demos, route every contact number to ALERT_WHATSAPP_NUMBER so WhatsApp alerts can be tried."""
+    if not ALERT_PHONE:
+        return obj
+    if isinstance(obj, list):
+        return [_phones(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: (ALERT_PHONE if k.endswith("phone") and v else _phones(v)) for k, v in obj.items()}
+    return obj
 
 
 
@@ -133,14 +145,14 @@ def me(user: dict = Depends(current_user)) -> dict:
 @app.get("/api/home")
 def home(user: dict = Depends(worker_only)) -> dict:
     sup = store.get_user(user.get("supervisor_id") or "") or {}
-    return {"stats": store.worker_stats(user["id"]), "due": store.due_today(user["id"]),
-            "supervisor": {"name": sup.get("name"), "phone": sup.get("phone")} if sup else None,
-            "alerts": store.list_alerts(user["id"], "active"), "recent": store.list_visits(user["id"], limit=8)}
+    return _phones({"stats": store.worker_stats(user["id"]), "due": store.due_today(user["id"]),
+            "supervisor": {"name": sup.get("name"), "phone": sup.get("phone"), "village": sup.get("village")} if sup else None,
+            "alerts": store.list_alerts(user["id"], "active"), "recent": store.list_visits(user["id"], limit=8)})
 
 
 @app.get("/api/beneficiaries")
 def beneficiaries(user: dict = Depends(worker_only)) -> list[dict]:
-    return store.list_beneficiaries(user["id"])
+    return _phones(store.list_beneficiaries(user["id"]))
 
 
 @app.get("/api/beneficiaries/{bid}")
@@ -148,7 +160,7 @@ def beneficiary(bid: str, user: dict = Depends(current_user)) -> dict:
     b = store.get_beneficiary(bid)
     if not b or (user["role"] == "worker" and b["worker_id"] != user["id"]):
         raise HTTPException(404, "Not found.")
-    return b
+    return _phones(b)
 
 
 class ExtractIn(BaseModel):
@@ -199,7 +211,7 @@ class VisitIn(BaseModel):
 
 @app.post("/api/visits")
 def save_visit(body: VisitIn, user: dict = Depends(worker_only)) -> dict:
-    return store.save_visit(user["id"], body.model_dump())
+    return _phones(store.save_visit(user["id"], body.model_dump()))
 
 
 @app.get("/api/visits")
@@ -228,7 +240,7 @@ def register(register: str, format: str = "json", user: dict = Depends(current_u
 
 @app.get("/api/alerts")
 def alerts(status: Optional[str] = None, user: dict = Depends(current_user)) -> list[dict]:
-    return store.list_alerts(user["id"] if user["role"] == "worker" else None, status)
+    return _phones(store.list_alerts(user["id"] if user["role"] == "worker" else None, status))
 
 
 class AlertUpdate(BaseModel):
@@ -244,7 +256,7 @@ def update_alert(alert_id: str, body: AlertUpdate, user: dict = Depends(current_
     if user["role"] == "worker" and body.status == "resolved":
         raise HTTPException(403, "Only a supervisor can close a referral.")
     try:
-        return store.update_alert(alert_id, body.status, user["id"], body.note[:300])
+        return _phones(store.update_alert(alert_id, body.status, user["id"], body.note[:300]))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -316,8 +328,8 @@ async def tts(body: TtsIn, user: dict = Depends(current_user)) -> Response:
 
 @app.get("/api/supervisor")
 def supervisor(user: dict = Depends(supervisor_only)) -> dict:
-    workers = [{**w, "stats": store.worker_stats(w["id"])} for w in store.list_users("worker")]
-    alerts = store.list_alerts()
+    workers = _phones([{**w, "stats": store.worker_stats(w["id"])} for w in store.list_users("worker")])
+    alerts = _phones(store.list_alerts())
     return {"workers": workers, "alerts": alerts,
             "totals": {"open": sum(a["status"] == "open" for a in alerts),
                        "in_progress": sum(a["status"] in ("contacted", "referred") for a in alerts),

@@ -233,6 +233,31 @@ function reasonText(d) {
   if (!d.last_visit) return t('reason_first');
   return d.reason === 'overdue' ? t('reason_overdue', { n: d.days_overdue }) : t('reason_due');
 }
+// ------------------------------------------------------------------ WhatsApp alerts (one tap, sent from the worker's own WhatsApp)
+const waLink = (phone, text) => `https://wa.me/${String(phone || '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+const reasonsIn = (reasons, lang) => (reasons || []).filter((r) => r.level === 'refer').map((r) => r.text?.[lang] || r.text?.en).join(', ');
+const shortTime = (iso) => new Date(iso || Date.now()).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+function waButton(phone, text, label) {
+  if (!phone) return '';
+  return `<a class="btn wa" href="${esc(waLink(phone, text))}" target="_blank" rel="noopener">${icon('message-circle')} ${esc(label)}</a>`;
+}
+function familyMsg({ name, reasons, phc }) {
+  return t('wa_family_msg', { worker: state.user.name, village: state.user.village || '', name, reasons: reasonsIn(reasons, getLang()), phc: phc || 'PHC' });
+}
+function supervisorMsg({ name, months, village, reasons, when, bid }) {
+  return [
+    '🔴 Bolti Diary: same-day PHC referral',
+    `Patient: ${name}${months ? `, ${months} months pregnant` : ''}${village ? `, ${village}` : ''}`,
+    `Danger signs: ${reasonsIn(reasons, 'en')}`,
+    `Raised by: ${state.user.name} (${state.user.village || ''}), ${shortTime(when)}`,
+    'Action: please confirm she reaches the PHC today.',
+    `Case: ${location.origin}/#/b/${bid}`,
+  ].join('\n');
+}
+function workerMsg({ name, reasons, worker }) {
+  return `Bolti Diary: ${worker ? worker.split(' ')[0] + ', ' : ''}please confirm ${name} has reached ${state.user.village || 'the PHC'} today. Danger signs: ${reasonsIn(reasons, 'en')}. Reply with an update.`;
+}
+
 function riskReasons(reasons, level = 'refer') {
   return (reasons || []).filter((r) => !level || r.level === level).map((r) => r.text?.[getLang()] || r.text?.en).join(', ');
 }
@@ -587,7 +612,8 @@ async function viewConfirm(query, alive) {
     let result;
     try {
       const v = await api('/api/visits', { method: 'POST', json: payload });
-      result = { offline: false, name: v.beneficiary_name, registers: v.registers, risk: v.risk, beneficiary_id: v.beneficiary_id };
+      result = { offline: false, name: v.beneficiary_name, registers: v.registers, risk: v.risk, beneficiary_id: v.beneficiary_id,
+        phone: v.beneficiary_phone, village: v.village, months: d.fields.pregnancy_months, when: v.created_at };
     } catch (e) {
       if (e.status && e.status !== 0 && e.status < 500) { busy = false; btn.disabled = false; btn.innerHTML = `${icon('check')} ${t('confirm_save')}`; return toast(e.message, 'warn'); }
       await queue.add(payload);
@@ -596,7 +622,9 @@ async function viewConfirm(query, alive) {
       if ((d.fields.medicines || []).length) regs.push('medicine');
       if (d.fields.beneficiary_type === 'child' || d.fields.muac_cm) regs.push('child_growth');
       if (d.risk.level === 'refer') regs.push('high_risk');
-      result = { offline: true, name: d.match?.name || d.fields.patient_name, registers: regs, risk: d.risk, beneficiary_id: d.match?.id };
+      const cached = d.match?.id ? ((await api('/api/beneficiaries', { cache: true }).catch(() => [])) || []).find?.((b) => b.id === d.match.id) : null;
+      result = { offline: true, name: d.match?.name || d.fields.patient_name, registers: regs, risk: d.risk, beneficiary_id: d.match?.id,
+        phone: cached?.phone, village: cached?.village || state.user.village, months: d.fields.pregnancy_months, when: new Date().toISOString() };
     }
     sessionStorage.setItem('bolti.saved', JSON.stringify(result));
     draft.clear();
@@ -667,8 +695,9 @@ function editField(key, d) {
 async function viewSaved(query, alive) {
   const r = JSON.parse(sessionStorage.getItem('bolti.saved') || 'null');
   if (!r) return go('home');
-  let supPhone = '';
-  try { supPhone = (await api('/api/home', { cache: true })).supervisor?.phone || ''; } catch {}
+  let sup = {};
+  try { sup = (await api('/api/home', { cache: true })).supervisor || {}; } catch {}
+  const supPhone = sup.phone || '';
   if (!alive()) return;
   const refer = r.risk?.level === 'refer';
   view().innerHTML = `
@@ -681,6 +710,11 @@ async function viewSaved(query, alive) {
         <div class="stamp">${t('stamp_refer')}</div>
         <p><strong>${esc(t(r.offline ? 'saved_alert_offline' : 'saved_alert', { name: r.name }))}</strong></p>
         <p class="reasons">${esc(riskReasons(r.risk.reasons))}</p>
+        <div class="call-row">
+          ${waButton(r.phone, familyMsg({ name: r.name, reasons: r.risk.reasons, phc: sup.village }), t('wa_family'))}
+          ${waButton(supPhone, supervisorMsg({ name: r.name, months: r.months, village: r.village, reasons: r.risk.reasons, when: r.when, bid: r.beneficiary_id || '' }), t('wa_supervisor'))}
+        </div>
+        <p class="wa-hint">${t('wa_hint')}</p>
         <div class="call-row"><a class="btn danger" href="tel:108">${icon('phone')} ${t('call_108')}</a>${supPhone ? `<a class="btn ghost" href="tel:${esc(supPhone)}">${icon('phone')} ${t('call_supervisor')}</a>` : ''}</div>
       </div>` : ''}
       <div class="saved-actions">
@@ -825,7 +859,7 @@ async function viewAsk(query, alive) {
 }
 
 // ------------------------------------------------------------------ alerts (worker) & supervisor
-function alertCard(a, { sup = false } = {}) {
+function alertCard(a, { sup = false, supervisor = null } = {}) {
   const f = a.fields || {};
   const next = { open: ['contacted', 'referred'], contacted: ['referred'], referred: [], resolved: [] }[a.status] || [];
   const actions = [...next, ...(sup && a.status !== 'resolved' ? ['resolved'] : [])];
@@ -836,6 +870,11 @@ function alertCard(a, { sup = false } = {}) {
     <p class="reasons">${icon('triangle-alert', 'tiny')} ${esc(riskReasons(a.reasons))}</p>
     <p class="facts">${esc(visitLine(f))}</p>
     ${a.history?.length > 1 ? `<details><summary>${t('history')} (${a.history.length})</summary><ol class="hist">${a.history.map((h) => `<li><b>${t('status_' + h.status)}</b> · ${esc(ago(h.at))}${h.note ? ` — ${esc(h.note)}` : ''}</li>`).join('')}</ol></details>` : ''}
+    ${a.status !== 'resolved' ? `<div class="alert-actions wa-row">${sup
+      ? waButton(a.worker_phone, workerMsg({ name: a.beneficiary_name, reasons: a.reasons, worker: a.worker_name }), t('wa_worker', { name: a.worker_name.split(' ')[0] }))
+        + waButton(a.beneficiary_phone, t('wa_family_from_sup_msg', { sup: state.user.name, phc: state.user.village, name: a.beneficiary_name, reasons: reasonsIn(a.reasons, getLang()) }), t('wa_family'))
+      : waButton(a.beneficiary_phone, familyMsg({ name: a.beneficiary_name, reasons: a.reasons, phc: supervisor?.village }), t('wa_family'))
+        + waButton(supervisor?.phone, supervisorMsg({ name: a.beneficiary_name, months: a.fields?.pregnancy_months, village: a.village, reasons: a.reasons, when: a.created_at, bid: a.beneficiary_id }), t('wa_supervisor'))}</div>` : ''}
     <div class="alert-actions">
       ${sup && a.worker_phone ? `<a class="btn small ghost" href="tel:${esc(a.worker_phone)}">${icon('phone')} ${esc(a.worker_name.split(' ')[0])}</a>` : ''}
       ${a.beneficiary_phone ? `<a class="btn small ghost" href="tel:${esc(a.beneficiary_phone)}">${icon('phone')} ${esc(a.beneficiary_name.split(' ')[0])}</a>` : ''}
@@ -860,11 +899,12 @@ function bindAlertActions(rerender) {
 }
 
 async function viewAlerts(query, alive) {
-  const alerts = await api('/api/alerts', { cache: true });
+  const [alerts, home] = await Promise.all([api('/api/alerts', { cache: true }), api('/api/home', { cache: true }).catch(() => ({}))]);
   if (!alive()) return;
+  const supervisor = home.supervisor;
   const active = alerts.filter((a) => a.status !== 'resolved');
   view().innerHTML = `<section class="alerts"><header class="page-head"><h1>${t('alerts_title')}</h1></header>
-    ${active.length ? active.map((a) => alertCard(a)).join('') : `<div class="empty">${icon('shield-check')}<p>${t('no_alerts')}</p></div>`}
+    ${active.length ? active.map((a) => alertCard(a, { supervisor })).join('') : `<div class="empty">${icon('shield-check')}<p>${t('no_alerts')}</p></div>`}
     ${alerts.length > active.length ? `<h3 class="block-title">${t('status_resolved')}</h3>${alerts.filter((a) => a.status === 'resolved').map((a) => alertCard(a)).join('')}` : ''}</section>`;
   bindAlertActions(render);
 }

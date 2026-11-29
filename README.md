@@ -33,6 +33,7 @@ No API keys are needed. Without a key, extraction, danger alerts, briefings and 
 | 5 | **Danger alerts** | Fixed thresholds from the MCP card danger signs (BP ≥ 140/90, bleeding, fits, blurred vision, severe headache, Hb < 7, MUAC < 11.5 cm…). They raise a same-day PHC referral, with one-tap calls to 108 and the supervisor. |
 | 6 | **Morning briefing** | A spoken summary: urgent referrals first, then visits due today (ANC schedule: monthly, every 2 weeks in month 7, weekly from month 8). |
 | 7 | **Voice questions** | “Who needs follow-up today? Only names.” “What was Sunita's last BP?” The agent answers from her records only, using tools, and speaks the answer. |
+| 8a | **WhatsApp alerts** | On a referral, one tap opens WhatsApp with a ready message: to the family (what was found, go to the PHC today, call 108, bring the MCP card) in the worker's language, and to the supervisor (patient, danger signs, link to the case). Sent from the worker's own WhatsApp: no SIM, API or cost. |
 | 8 | **Supervisor view** | A live queue of flagged cases across workers: Open → Contacted → Reached PHC → Closed, with notes and history, plus worker activity. |
 
 Also included:
@@ -86,6 +87,7 @@ Phone (PWA)                         Server (FastAPI, Docker / Cloud Run)
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Extraction, questions, briefing, transcription |
 | `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Spoken read-back where the phone has no Hindi/Marathi voice |
 | `BOLTI_DEMO` | `true` | Shows demo PINs and allows “Reset demo data” |
+| `ALERT_WHATSAPP_NUMBER` | empty | Routes every WhatsApp alert to one number for demos (demo data uses +91 90273 32533) |
 
 ## Deploy to Cloud Run
 

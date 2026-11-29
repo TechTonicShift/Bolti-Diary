@@ -20,6 +20,14 @@ from . import rules
 DB_PATH = Path(os.environ.get("BOLTI_DB", Path(__file__).resolve().parents[1] / "data" / "bolti.db"))
 _lock = threading.RLock()
 
+# Demo contact number for WhatsApp alerts; real deployments store each family's own number.
+DEMO_PHONE = "+919027332533"
+
+
+def default_phone() -> str | None:
+    return os.environ.get("ALERT_WHATSAPP_NUMBER") or (DEMO_PHONE if os.environ.get("BOLTI_DEMO", "true").lower() != "false" else None)
+
+
 REGISTERS = ["home_visit", "anc", "medicine", "child_growth", "high_risk"]
 
 SCHEMA = """
@@ -166,7 +174,7 @@ def _create_beneficiary(worker_id: str, fields: dict, when: datetime) -> dict:
         "id": "b_" + uuid.uuid4().hex[:10], "worker_id": worker_id,
         "name": (fields.get("patient_name") or "New beneficiary").strip(),
         "name_latin": (fields.get("patient_name_latin") or fields.get("patient_name") or "").strip(),
-        "kind": kind, "village": worker.get("village"), "phone": None, "husband": None,
+        "kind": kind, "village": worker.get("village"), "phone": default_phone(), "husband": None,
         "pregnancy_months": None, "months_recorded_on": None, "child_age_months": None,
         "last_visit_at": None, "created_at": iso(when),
     }
@@ -263,7 +271,8 @@ def save_visit(worker_id: str, payload: dict, when: datetime | None = None) -> d
 
 
 def get_visit(vid: str) -> dict:
-    v = _row(db().execute("SELECT v.*, b.name AS beneficiary_name FROM visits v JOIN beneficiaries b ON b.id=v.beneficiary_id WHERE v.id=?", (vid,)).fetchone())
+    v = _row(db().execute("SELECT v.*, b.name AS beneficiary_name, b.phone AS beneficiary_phone, b.village, b.kind "
+                          "FROM visits v JOIN beneficiaries b ON b.id=v.beneficiary_id WHERE v.id=?", (vid,)).fetchone())
     return v or {}
 
 
