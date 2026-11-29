@@ -62,7 +62,8 @@ function sendJson(response, status, body) {
 }
 
 function serveStatic(request, response) {
-  const requested = request.url === '/' ? '/index.html' : request.url;
+  const pathname = new URL(request.url, 'http://localhost').pathname;
+  const requested = pathname === '/' ? '/index.html' : pathname;
   const filePath = normalize(join(root, requested));
   if (!filePath.startsWith(root) || !existsSync(filePath)) {
     response.writeHead(404);
@@ -74,6 +75,11 @@ function serveStatic(request, response) {
 }
 
 createServer(async (request, response) => {
+  if (request.method === 'GET' && request.url === '/api/firebase-config') {
+    const config = { apiKey: process.env.FIREBASE_API_KEY, authDomain: process.env.FIREBASE_AUTH_DOMAIN, projectId: process.env.FIREBASE_PROJECT_ID, storageBucket: process.env.FIREBASE_STORAGE_BUCKET, messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID, appId: process.env.FIREBASE_APP_ID };
+    if (!Object.values(config).every(Boolean)) return sendJson(response, 503, { error: 'Firebase is not configured.' });
+    return sendJson(response, 200, config);
+  }
   if (request.method === 'POST' && request.url === '/api/extract') {
     let body = '';
     request.on('data', (chunk) => { body += chunk; });

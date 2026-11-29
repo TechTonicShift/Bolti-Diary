@@ -2,10 +2,13 @@ const state = {
   language: localStorage.getItem('bolti-language') || 'en-IN',
   records: JSON.parse(localStorage.getItem('bolti-records') || '[]'),
   current: null,
+  alerts: [],
 };
 
 const $ = (selector) => document.querySelector(selector);
 const demoNote = 'Sunita, seven months pregnant, BP 140 by 95, swelling in her feet, gave iron tablets.';
+const queueDatabaseName = 'bolti-diary';
+const queueStoreName = 'pending-visits';
 
 function todayLabel() { return new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()); }
 function navigate(view) {
@@ -18,6 +21,68 @@ function navigate(view) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function saveRecords() { localStorage.setItem('bolti-records', JSON.stringify(state.records)); }
+function openQueueDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(queueDatabaseName, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(queueStoreName, { keyPath: 'id' });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function queueVisit(visit) {
+  const database = await openQueueDatabase();
+  await new Promise((resolve, reject) => {
+    const transaction = database.transaction(queueStoreName, 'readwrite');
+    transaction.objectStore(queueStoreName).put(visit);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+  });
+  database.close();
+}
+async function getQueuedVisits() {
+  const database = await openQueueDatabase();
+  const visits = await new Promise((resolve, reject) => {
+    const request = database.transaction(queueStoreName, 'readonly').objectStore(queueStoreName).getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  database.close();
+  return visits;
+}
+async function removeQueuedVisit(id) {
+  const database = await openQueueDatabase();
+  await new Promise((resolve, reject) => {
+    const transaction = database.transaction(queueStoreName, 'readwrite');
+    transaction.objectStore(queueStoreName).delete(id);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+  });
+  database.close();
+}
+async function hydrateQueue() {
+  try {
+    const queuedVisits = await getQueuedVisits();
+    queuedVisits.forEach((visit) => {
+      if (!state.records.some((record) => record.id === visit.id)) state.records.push(visit);
+    });
+    saveRecords();
+    renderHome();
+  } catch {
+    showToast('Offline storage is unavailable in this browser.');
+  }
+}
+async function syncPendingVisits() {
+  if (!navigator.onLine || !window.boltiCloud?.saveVisit) return;
+  const queuedVisits = await getQueuedVisits();
+  for (const visit of queuedVisits) {
+    await window.boltiCloud.saveVisit(visit);
+    await removeQueuedVisit(visit.id);
+    const record = state.records.find((item) => item.id === visit.id);
+    if (record) record.synced = true;
+  }
+  saveRecords();
+  renderHome();
+}
 function showToast(message) { const toast = $('#toast'); toast.textContent = message; toast.classList.remove('hidden'); setTimeout(() => toast.classList.add('hidden'), 2800); }
 function normalise(text) { return text.toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function createVisit(note, extracted = {}) {
@@ -78,7 +143,7 @@ async function createRecord() {
 }
 function renderHome() {
   $('#visitCount').textContent = state.records.length;
-  $('#followupCount').textContent = state.records.filter((item) => item.urgent).length;
+  $('#followupCount').textContent = state.alerts.filter((item) => item.status !== 'resolved').length || state.records.filter((item) => item.urgent).length;
   $('#queueCount').textContent = state.records.filter((item) => !item.synced).length;
   const list = $('#agendaList');
   if (!state.records.length) list.innerHTML = '<div class="agenda-row"><span class="agenda-dot"></span><div><strong>No visits recorded yet</strong><span>Start by recording your first home visit.</span></div><span class="agenda-arrow">→</span></div>';
@@ -98,11 +163,16 @@ function renderBriefing() {
   $('#savedRecordsList').innerHTML = state.records.length ? state.records.slice().reverse().map((item) => `<div class="agenda-row"><span class="agenda-dot ${item.urgent ? 'urgent' : ''}"></span><div><strong>${item.name}</strong><span>${item.bp} · ${item.symptoms}</span></div></div>`).join('') : '<div class="agenda-row"><span class="agenda-dot"></span><div><strong>No records yet</strong><span>Confirmed visits will appear here.</span></div></div>';
 }
 function renderSupervisor() {
-  const urgent = state.records.filter((item) => item.urgent);
-  $('#supervisorUrgent').textContent = urgent.length;
+  const alerts = state.alerts.length ? state.alerts : state.records.filter((item) => item.urgent).map((item) => ({ ...item, visitId: item.id, status: 'open', patientName: item.name, reason: item.urgentReason }));
+  const activeAlerts = alerts.filter((item) => item.status !== 'resolved');
+  $('#supervisorUrgent').textContent = activeAlerts.length;
   $('#supervisorSaved').textContent = state.records.length;
   $('#supervisorSync').textContent = state.records.filter((item) => !item.synced).length;
-  $('#supervisorList').innerHTML = state.records.length ? state.records.slice().reverse().map((item) => `<article class="supervisor-card ${item.urgent ? 'urgent' : ''}"><h3>${item.name} <span class="tag ${item.urgent ? 'urgent' : ''}">${item.urgent ? 'URGENT' : 'SAVED'}</span></h3><p>${item.pregnancy} · BP ${item.bp} · ${item.symptoms}</p>${item.urgent ? `<p>${item.urgentReason}</p>` : ''}</article>`).join('') : '<div class="agenda-row"><span class="agenda-dot"></span><div><strong>No cases in the queue</strong><span>Confirmed records appear here.</span></div></div>';
+  $('#supervisorList').innerHTML = alerts.length ? alerts.map((alert) => {
+    const record = state.records.find((item) => item.id === alert.visitId) || alert;
+    const status = alert.status || 'open';
+    return `<article class="supervisor-card urgent"><h3>${alert.patientName || record.name} <span class="tag urgent">${status.toUpperCase()}</span></h3><p>${record.pregnancy || 'Home visit'} · BP ${record.bp || 'Not recorded'} · ${record.symptoms || 'Follow-up needed'}</p><p>${alert.reason || record.urgentReason || ''}</p><div class="alert-actions"><button data-alert-status="open" data-alert-id="${alert.id || alert.visitId}">Open</button><button data-alert-status="contacted" data-alert-id="${alert.id || alert.visitId}">Contacted</button><button data-alert-status="resolved" data-alert-id="${alert.id || alert.visitId}">Resolved</button></div></article>`;
+  }).join('') : '<div class="agenda-row"><span class="agenda-dot"></span><div><strong>No cases in the queue</strong><span>High-risk visits will appear here for a supervisor.</span></div></div>';
 }
 function speak(text) { if (!('speechSynthesis' in window)) { showToast('Speech playback is unavailable in this browser.'); return; } speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.lang = state.language; utterance.rate = .92; speechSynthesis.speak(utterance); }
 function answerQuestion() {
@@ -116,18 +186,37 @@ function answerQuestion() {
   else answer = `I have ${state.records.length} saved ${state.records.length === 1 ? 'record' : 'records'} today. Try asking who needs a follow-up or ask about a patient's blood pressure.`;
   card.innerHTML = `<strong>Bolti says</strong><p>${answer}</p>`; card.classList.remove('hidden'); speak(answer);
 }
-function updateNetwork() { const online = navigator.onLine; $('#networkState').textContent = online ? '● Online' : '● Offline queue'; $('#networkState').classList.toggle('online', online); $('#networkState').classList.toggle('offline', !online); if (online && state.records.some((item) => !item.synced)) { state.records.forEach((item) => item.synced = true); saveRecords(); showToast('Queued records are synced.'); renderHome(); } }
+function updateNetwork() { const online = navigator.onLine; $('#networkState').textContent = online ? '● Online' : '● Offline queue'; $('#networkState').classList.toggle('online', online); $('#networkState').classList.toggle('offline', !online); if (online) syncPendingVisits().catch(() => showToast('Saved locally. Sync will retry when the connection returns.')); }
 
-document.addEventListener('click', (event) => { const target = event.target.closest('[data-navigate]'); if (target) navigate(target.dataset.navigate); });
+document.addEventListener('click', (event) => {
+  const target = event.target.closest('[data-navigate]');
+  if (target) navigate(target.dataset.navigate);
+  const action = event.target.closest('[data-alert-status]');
+  if (!action) return;
+  const { alertId, alertStatus } = action.dataset;
+  const alert = state.alerts.find((item) => item.id === alertId || item.visitId === alertId);
+  if (alert) alert.status = alertStatus;
+  renderSupervisor();
+  if (window.boltiCloud?.updateAlertStatus) window.boltiCloud.updateAlertStatus(alertId, alertStatus).catch(() => showToast('Status saved locally. It will update when online.'));
+});
 $('#extractButton').addEventListener('click', createRecord);
 $('#demoButton').addEventListener('click', () => { $('#noteInput').value = demoNote; showToast('Demo visit added. Create the record to continue.'); });
 $('#editRecordButton').addEventListener('click', () => { $('#noteInput').value = state.current.note; navigate('record'); });
-$('#saveButton').addEventListener('click', () => { state.current.synced = navigator.onLine; state.records.push(state.current); saveRecords(); const urgent = state.current.urgent; state.current = null; $('#noteInput').value = ''; renderHome(); showToast(urgent ? 'Record saved. Same-day referral flagged.' : 'Record confirmed and saved.'); navigate('home'); });
+$('#saveButton').addEventListener('click', async () => { state.current.synced = false; await queueVisit(state.current); state.records.push(state.current); saveRecords(); const urgent = state.current.urgent; state.current = null; $('#noteInput').value = ''; renderHome(); navigate('home'); syncPendingVisits().then(() => showToast(urgent ? 'Record saved and referral flagged.' : 'Record saved.')).catch(() => showToast('Record saved on this device. It will sync when online.')); });
 $('#speakBriefingButton').addEventListener('click', () => speak(summaryText()));
 $('#askButton').addEventListener('click', answerQuestion);
 $('#questionInput').addEventListener('keydown', (event) => { if (event.key === 'Enter') answerQuestion(); });
 $('#languageButton').addEventListener('click', () => $('#languageMenu').classList.toggle('hidden'));
 $('#languageMenu').addEventListener('click', (event) => { const choice = event.target.closest('[data-language]'); if (!choice) return; state.language = choice.dataset.language; localStorage.setItem('bolti-language', state.language); $('#languageButton').innerHTML = `${state.language.slice(0, 2).toUpperCase()} <span>⌄</span>`; $('#languageMenu').classList.add('hidden'); showToast(`Voice language set to ${choice.textContent}.`); });
 window.addEventListener('online', updateNetwork); window.addEventListener('offline', updateNetwork);
+window.addEventListener('bolti-cloud-ready', () => {
+  syncPendingVisits().catch(() => {});
+  window.boltiCloud.onAlerts((alerts) => {
+    state.alerts = alerts;
+    renderHome();
+    if ($('#supervisorView').classList.contains('active')) renderSupervisor();
+  });
+});
 $('#languageButton').innerHTML = `${state.language.slice(0, 2).toUpperCase()} <span>⌄</span>`;
 updateNetwork(); renderHome();
+hydrateQueue();
