@@ -16,7 +16,7 @@ Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to enable Gemini-based ex
 
 1. Open **Record**, focus the note area, then hold **Fn** to dictate with Wispr Flow. A text fallback is always available.
 2. Try the supplied demo note, or say: `Sunita, seven months pregnant, BP 140 by 95, swelling in her feet, gave iron tablets.`
-3. Review the extracted record and press **Hear read-back**.
+3. Review the visible **System interpretation** before saving the record.
 4. Press **Confirm & save**. The BP and swelling rule creates a same-day PHC referral.
 5. Open **Briefing** to hear the day's summary, **Ask** to query saved records, and **Supervisor** to review urgent follow-ups.
 

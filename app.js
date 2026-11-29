@@ -122,7 +122,6 @@ document.addEventListener('click', (event) => { const target = event.target.clos
 $('#extractButton').addEventListener('click', createRecord);
 $('#demoButton').addEventListener('click', () => { $('#noteInput').value = demoNote; showToast('Demo visit added. Create the record to continue.'); });
 $('#editRecordButton').addEventListener('click', () => { $('#noteInput').value = state.current.note; navigate('record'); });
-$('#readBackButton').addEventListener('click', () => { const item = state.current; speak(`${item.name}. Pregnancy ${item.pregnancy}. Blood pressure ${item.bp}. Symptoms ${item.symptoms}. Medicine given ${item.medicine}. ${item.urgent ? item.urgentReason : 'No danger signs flagged.'}`); });
 $('#saveButton').addEventListener('click', () => { state.current.synced = navigator.onLine; state.records.push(state.current); saveRecords(); const urgent = state.current.urgent; state.current = null; $('#noteInput').value = ''; renderHome(); showToast(urgent ? 'Record saved. Same-day referral flagged.' : 'Record confirmed and saved.'); navigate('home'); });
 $('#speakBriefingButton').addEventListener('click', () => speak(summaryText()));
 $('#askButton').addEventListener('click', answerQuestion);
