@@ -10,7 +10,7 @@ docker compose up --build
 
 Open [http://localhost:8080](http://localhost:8080).
 
-The app has no required API keys or backend. It uses browser storage so the demo works immediately and preserves saved records, pending offline entries, and the selected language on the device.
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to enable Gemini-based extraction. The key is read only by the local server and is never sent to the browser or committed to Git. Without a key, the app uses its deterministic extraction fallback. Records remain in browser storage for this demo.
 
 ## Demo flow
 

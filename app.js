@@ -20,26 +20,30 @@ function navigate(view) {
 function saveRecords() { localStorage.setItem('bolti-records', JSON.stringify(state.records)); }
 function showToast(message) { const toast = $('#toast'); toast.textContent = message; toast.classList.remove('hidden'); setTimeout(() => toast.classList.add('hidden'), 2800); }
 function normalise(text) { return text.toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim(); }
-function extractVisit(note) {
+function createVisit(note, extracted = {}) {
   const lower = normalise(note);
   const nameMatch = note.match(/^\s*([A-Za-zÀ-ÿ]+|सुनीता|सीमा|रेखा)/i);
   const monthWords = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   const months = lower.match(/(\d+)\s*(?:months?|mahine|महीने)/);
   const wordMonth = lower.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\s+months?\b/);
   const bp = lower.match(/(?:bp|blood pressure)\s*(\d{2,3})\s*(?:by|\/|over)\s*(\d{2,3})/i);
-  const medicine = /iron|tablet|ifa|आयरन/.test(lower) ? 'Iron tablets' : /calcium|कैल्शियम/.test(lower) ? 'Calcium tablets' : 'Not recorded';
-  const symptoms = [];
-  if (/swelling|sujan|सूजन/.test(lower)) symptoms.push('Swelling in feet');
-  if (/headache|head pain|सिर दर्द/.test(lower)) symptoms.push('Severe headache');
-  if (/bleeding|bleed|खून/.test(lower)) symptoms.push('Bleeding');
-  if (/blurred|vision|धुंध/.test(lower)) symptoms.push('Blurred vision');
-  const systolic = bp ? Number(bp[1]) : null;
-  const diastolic = bp ? Number(bp[2]) : null;
+  const fallbackSymptoms = [];
+  if (/swelling|sujan|सूजन/.test(lower)) fallbackSymptoms.push('Swelling in feet');
+  if (/headache|head pain|सिर दर्द/.test(lower)) fallbackSymptoms.push('Severe headache');
+  if (/bleeding|bleed|खून/.test(lower)) fallbackSymptoms.push('Bleeding');
+  if (/blurred|vision|धुंध/.test(lower)) fallbackSymptoms.push('Blurred vision');
+  const fallbackMedicine = /iron|tablet|ifa|आयरन/.test(lower) ? 'Iron tablets' : /calcium|कैल्शियम/.test(lower) ? 'Calcium tablets' : 'Not recorded';
+  const systolic = Number.isInteger(extracted.systolic) ? extracted.systolic : bp ? Number(bp[1]) : null;
+  const diastolic = Number.isInteger(extracted.diastolic) ? extracted.diastolic : bp ? Number(bp[2]) : null;
+  const symptoms = Array.isArray(extracted.symptoms) && extracted.symptoms.length ? extracted.symptoms : fallbackSymptoms;
+  const medicines = Array.isArray(extracted.medicines) && extracted.medicines.length ? extracted.medicines.join(', ') : fallbackMedicine;
   const urgentReasons = [];
   if (systolic >= 140 || diastolic >= 90) urgentReasons.push(`blood pressure ${systolic}/${diastolic}`);
   if (symptoms.some((item) => /swelling|headache|bleeding|vision/i.test(item))) urgentReasons.push(symptoms.join(', ').toLowerCase());
-  const pregnancyMonths = months ? months[1] : wordMonth ? monthWords[wordMonth[1]] : null;
-  return { id: crypto.randomUUID(), name: nameMatch ? nameMatch[1][0].toUpperCase() + nameMatch[1].slice(1) : 'New patient', pregnancy: pregnancyMonths ? `${pregnancyMonths} months` : 'Not recorded', bp: bp ? `${systolic}/${diastolic} mmHg` : 'Not recorded', symptoms: symptoms.length ? symptoms.join(', ') : 'No danger symptoms recorded', medicine, note, urgent: urgentReasons.length > 0, urgentReason: urgentReasons.length ? `Refer to PHC today: ${urgentReasons.join(' and ')}.` : '', savedAt: new Date().toISOString(), synced: navigator.onLine };
+  const fallbackMonths = months ? Number(months[1]) : wordMonth ? monthWords[wordMonth[1]] : null;
+  const pregnancyMonths = Number.isInteger(extracted.pregnancyMonths) ? extracted.pregnancyMonths : fallbackMonths;
+  const name = extracted.patientName?.trim() || (nameMatch ? nameMatch[1][0].toUpperCase() + nameMatch[1].slice(1) : 'New patient');
+  return { id: crypto.randomUUID(), name, pregnancy: pregnancyMonths ? `${pregnancyMonths} months` : 'Not recorded', bp: systolic && diastolic ? `${systolic}/${diastolic} mmHg` : 'Not recorded', symptoms: symptoms.length ? symptoms.join(', ') : 'No danger symptoms recorded', medicine: medicines, note, urgent: urgentReasons.length > 0, urgentReason: urgentReasons.length ? `Refer to PHC today: ${urgentReasons.join(' and ')}.` : '', savedAt: new Date().toISOString(), synced: navigator.onLine };
 }
 function renderConfirm() {
   const item = state.current;
@@ -50,10 +54,25 @@ function renderConfirm() {
   $('#riskText').textContent = item.urgentReason;
   $('#riskBanner').classList.toggle('hidden', !item.urgent);
 }
-function createRecord() {
+async function createRecord() {
   const note = $('#noteInput').value.trim();
-  if (!note) { showToast('Record a visit or type a note first.'); return; }
-  state.current = extractVisit(note);
+  if (!note) { showToast('Add the Wispr Flow visit note first.'); return; }
+  const button = $('#extractButton');
+  button.disabled = true;
+  button.textContent = 'Extracting visit…';
+  let extracted = {};
+  try {
+    const response = await fetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note }) });
+    if (!response.ok) throw new Error('Gemini extraction is unavailable.');
+    extracted = (await response.json()).extraction;
+    showToast('Visit details extracted with Gemini.');
+  } catch {
+    showToast('Using the offline extraction fallback.');
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Create record <span>→</span>';
+  }
+  state.current = createVisit(note, extracted);
   renderConfirm();
   navigate('confirm');
 }

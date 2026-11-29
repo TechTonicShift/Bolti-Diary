@@ -1,5 +1,7 @@
 services:
   bolti-diary:
     build: .
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
-      - "8080:80"
+      - "8080:8080"
