@@ -56,6 +56,22 @@ async function extractVisit(note) {
   return JSON.parse(text);
 }
 
+async function answerRecordQuestion(question, records) {
+  if (!process.env.GEMINI_API_KEY) throw new Error('Gemini is not configured.');
+  const safeRecords = records.map(({ name, pregnancy, bp, symptoms, medicine, urgent, urgentReason, savedAt }) => ({ name, pregnancy, bp, symptoms, medicine, urgent, urgentReason, savedAt }));
+  const prompt = `Answer the health worker's question using only the supplied visit records. Follow any requested response format exactly (for example, if they request only names, return only names). Do not diagnose, prescribe, infer missing facts, or add medical advice. If the records do not contain the answer, say that plainly. Keep the answer concise.\n\nQuestion: ${question}\n\nVisit records: ${JSON.stringify(safeRecords)}`;
+  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 180 } }),
+  });
+  if (!response.ok) throw new Error(`Gemini question answer failed with status ${response.status}.`);
+  const payload = await response.json();
+  const answer = payload.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  if (!answer) throw new Error('Gemini returned no answer.');
+  return answer;
+}
+
 function sendJson(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(body));
@@ -89,6 +105,22 @@ createServer(async (request, response) => {
         if (typeof note !== 'string' || !note.trim()) return sendJson(response, 400, { error: 'A visit note is required.' });
         const extraction = await extractVisit(note.trim());
         sendJson(response, 200, { extraction });
+      } catch (error) {
+        sendJson(response, 502, { error: error.message });
+      }
+    });
+    return;
+  }
+  if (request.method === 'POST' && request.url === '/api/ask') {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', async () => {
+      try {
+        const { question, records } = JSON.parse(body);
+        if (typeof question !== 'string' || !question.trim()) return sendJson(response, 400, { error: 'A question is required.' });
+        if (!Array.isArray(records)) return sendJson(response, 400, { error: 'Visit records are required.' });
+        const answer = await answerRecordQuestion(question.trim(), records.slice(0, 100));
+        sendJson(response, 200, { answer });
       } catch (error) {
         sendJson(response, 502, { error: error.message });
       }

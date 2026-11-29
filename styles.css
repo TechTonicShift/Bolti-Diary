@@ -16,3 +16,4 @@ button { cursor:pointer; border:0; }
 @media (max-width:430px){.topbar{height:63px;padding:0 16px}.network{display:none}.view{padding:20px 16px 10px}.hero{margin:-3px 0 0;padding:29px 21px 25px;border-radius:19px}.hero h1{font-size:34px}.page-heading h1{font-size:28px}.metric-row>div{padding:14px 9px}.metric-row strong{font-size:21px}.briefing-card{padding:21px}.bottom-nav{height:67px}}
 
 .alert-actions{display:flex;gap:7px;margin-top:12px}.alert-actions button{background:#edf5fb;border:1px solid #d8e7f2;border-radius:8px;color:#1765a5;font-weight:700;font-size:11px;padding:7px 9px}.alert-actions button:hover{background:#dceefb}
+.voice-capture{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;opacity:0!important;pointer-events:none!important;resize:none!important}
