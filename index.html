@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b2d4d" />
+    <title>Bolti Diary | Voice-first care register</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">B</span><span>Bolti <b>Diary</b></span></div>
+        <div class="topbar-actions">
+          <span id="networkState" class="network online">● Online</span>
+          <button id="languageButton" class="language-button" type="button">EN <span>⌄</span></button>
+          <div id="languageMenu" class="language-menu hidden" role="menu">
+            <button data-language="en-IN">English</button>
+            <button data-language="hi-IN">हिंदी</button>
+            <button data-language="mr-IN">मराठी</button>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section id="homeView" class="view active">
+          <div class="hero">
+            <p class="eyebrow">GOOD MORNING, ASHA</p>
+            <h1>Care starts with a <em>conversation.</em></h1>
+            <p class="hero-copy">Speak naturally after a home visit. Bolti Diary turns your words into a clear record, then helps you act on what matters.</p>
+            <button class="primary-button large" data-navigate="record" type="button"><span class="mic-icon">●</span> Record a visit</button>
+          </div>
+
+          <section class="today-card">
+            <div class="section-heading"><div><p class="eyebrow">TODAY</p><h2>Tuesday, 30 November</h2></div><button class="text-button" data-navigate="briefing" type="button">Hear briefing <span>→</span></button></div>
+            <div class="metric-row">
+              <div><strong id="visitCount">0</strong><span>visits recorded</span></div>
+              <div><strong id="followupCount">0</strong><span>follow-up needed</span></div>
+              <div><strong id="queueCount">0</strong><span>waiting to sync</span></div>
+            </div>
+          </section>
+
+          <section class="agenda-section">
+            <div class="section-heading"><div><p class="eyebrow">YOUR DAY</p><h2>Visits & follow-ups</h2></div><button class="text-button" data-navigate="supervisor" type="button">See all</button></div>
+            <div id="agendaList" class="agenda-list"></div>
+          </section>
+        </section>
+
+        <section id="recordView" class="view">
+          <div class="page-heading"><button class="back-button" data-navigate="home" type="button">←</button><div><p class="eyebrow">NEW HOME VISIT</p><h1>Tell me what happened.</h1></div></div>
+          <div class="record-card">
+            <div id="recordingOrb" class="recording-orb"><span>●</span></div>
+            <p id="recordingHint" class="recording-hint">Tap to start speaking</p>
+            <button id="recordButton" class="record-button" type="button">Tap to speak</button>
+            <p id="speechStatus" class="status-text">You can speak in your selected language.</p>
+          </div>
+          <div class="or-divider"><span>or type your note</span></div>
+          <label class="sr-only" for="noteInput">Visit note</label>
+          <textarea id="noteInput" rows="4" placeholder="Example: Sunita, seven months pregnant, BP 140 by 95, swelling in her feet, gave iron tablets."></textarea>
+          <button id="extractButton" class="primary-button full-width" type="button">Create record <span>→</span></button>
+          <button id="demoButton" class="secondary-button full-width" type="button">Use demo visit</button>
+          <p class="privacy-note">Your record is saved only after you review and confirm it.</p>
+        </section>
+
+        <section id="confirmView" class="view">
+          <div class="page-heading"><button class="back-button" data-navigate="record" type="button">←</button><div><p class="eyebrow">CHECK THE RECORD</p><h1>Does this look right?</h1></div></div>
+          <div id="riskBanner" class="risk-banner hidden"><span>!</span><div><strong>Same-day follow-up needed</strong><p id="riskText"></p></div></div>
+          <div class="patient-card"><div class="avatar">S</div><div><p class="eyebrow">PATIENT</p><h2 id="patientName">Sunita</h2><span id="patientMeta">Antenatal visit</span></div><button id="editRecordButton" class="edit-button" type="button">Edit</button></div>
+          <div id="fieldsList" class="fields-list"></div>
+          <button id="readBackButton" class="secondary-button full-width" type="button">▶ Hear read-back</button>
+          <button id="saveButton" class="primary-button full-width" type="button">Confirm & save <span>✓</span></button>
+          <button class="link-button" data-navigate="record" type="button">Something needs changing</button>
+        </section>
+
+        <section id="briefingView" class="view">
+          <div class="page-heading"><button class="back-button" data-navigate="home" type="button">←</button><div><p class="eyebrow">TODAY'S BRIEFING</p><h1>Here’s what needs your attention.</h1></div></div>
+          <div class="briefing-card"><span class="sun-icon">☀</span><p id="briefingText">You have no visits saved yet. Start with your first home visit.</p><button id="speakBriefingButton" class="primary-button" type="button">▶ Play briefing</button></div>
+          <div id="briefingUrgent" class="urgent-list"></div>
+          <section class="agenda-section"><div class="section-heading"><div><p class="eyebrow">SAVED TODAY</p><h2>Recent records</h2></div></div><div id="savedRecordsList" class="agenda-list"></div></section>
+        </section>
+
+        <section id="askView" class="view">
+          <div class="page-heading"><button class="back-button" data-navigate="home" type="button">←</button><div><p class="eyebrow">VOICE QUESTIONS</p><h1>Ask about your records.</h1></div></div>
+          <div class="question-card"><p>Try “Who needs a follow-up?” or “What was Sunita’s blood pressure?”</p><input id="questionInput" type="text" placeholder="Ask a question" /><button id="askButton" class="primary-button full-width" type="button">Ask Bolti</button></div>
+          <div id="answerCard" class="answer-card hidden"></div>
+        </section>
+
+        <section id="supervisorView" class="view">
+          <div class="page-heading"><button class="back-button" data-navigate="home" type="button">←</button><div><p class="eyebrow">SUPERVISOR VIEW</p><h1>Follow-up queue</h1></div></div>
+          <div class="supervisor-summary"><div><span>Urgent</span><strong id="supervisorUrgent">0</strong></div><div><span>Saved today</span><strong id="supervisorSaved">0</strong></div><div><span>Pending sync</span><strong id="supervisorSync">0</strong></div></div>
+          <div id="supervisorList" class="supervisor-list"></div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-navigate="home" type="button"><span>⌂</span>Home</button>
+        <button class="nav-item" data-navigate="record" type="button"><span>●</span>Record</button>
+        <button class="nav-item" data-navigate="briefing" type="button"><span>◔</span>Briefing</button>
+        <button class="nav-item" data-navigate="ask" type="button"><span>◌</span>Ask</button>
+      </nav>
+      <div id="toast" class="toast hidden" role="status"></div>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
