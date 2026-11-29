@@ -26,7 +26,7 @@ function createVisit(note, extracted = {}) {
   const monthWords = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   const months = lower.match(/(\d+)\s*(?:months?|mahine|महीने)/);
   const wordMonth = lower.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\s+months?\b/);
-  const bp = lower.match(/(?:bp|blood pressure)\s*(\d{2,3})\s*(?:by|\/|over)\s*(\d{2,3})/i);
+  const bp = lower.match(/(?:bp|blood pressure)\s*(?:is|was|of)?\s*(\d{2,3})\s*(?:by|\/|over)\s*(\d{2,3})/i);
   const fallbackSymptoms = [];
   if (/swelling|sujan|सूजन/.test(lower)) fallbackSymptoms.push('Swelling in feet');
   if (/headache|head pain|सिर दर्द/.test(lower)) fallbackSymptoms.push('Severe headache');

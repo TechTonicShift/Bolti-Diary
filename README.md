@@ -10,6 +10,8 @@ docker compose up --build
 
 Open [http://localhost:8080](http://localhost:8080).
 
+Do not open `index.html` directly from Finder or with a `file://` URL. Gemini extraction runs through the local server at `http://localhost:8080`.
+
 Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to enable Gemini-based extraction. The key is read only by the local server and is never sent to the browser or committed to Git. Without a key, the app uses its deterministic extraction fallback. Records remain in browser storage for this demo.
 
 ## Demo flow
