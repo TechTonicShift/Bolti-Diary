@@ -1,5 +1,13 @@
 # Bolti Diary · बोलती डायरी
 
+> ### For judges: quick start (30 seconds)
+> 1. Open the live app: **https://bolti-diary.onrender.com**
+> 2. **Please wait a few seconds the first time.** The app runs on a free Render instance, which goes to sleep when idle, so the first load can take up to ~50 seconds to wake up. Thank you for your patience.
+> 3. On the sign-in screen, **select ASHA (Asha Devi)** and type the password (PIN) **`1111`**.
+> 4. Tap the mic and speak a home visit in Hindi, English or Marathi, or type it, or dictate with Wispr Flow.
+>
+> Use Chrome for the microphone. Demo data resets when the free server restarts.
+
 **A voice-first register for ASHA and Anganwadi workers.** After a home visit, the worker speaks one sentence in her own language:
 
 > “Sunita, seven months pregnant, BP 140 by 95, swelling in her feet, gave iron tablets.”
