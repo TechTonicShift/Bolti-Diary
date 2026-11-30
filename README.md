@@ -2,6 +2,8 @@
 
 # Bolti Diary · बोलती डायरी
 
+## On the sign-in screen, **select ASHA (Asha Devi)** and type the password (PIN) **`1111`**.
+
 **Speak one sentence. Every register fills itself.**
 A voice-first register for ASHA and Anganwadi workers.
 
