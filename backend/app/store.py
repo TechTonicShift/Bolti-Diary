@@ -30,6 +30,15 @@ def default_phone() -> str | None:
 
 REGISTERS = ["home_visit", "anc", "medicine", "child_growth", "high_risk"]
 
+# Time-saved estimate: each register line written by hand vs. one spoken sentence per visit.
+# Assumptions (shown in the app): ~3 min per handwritten line, ~1 min to speak and confirm a visit.
+MIN_PER_ENTRY = float(os.environ.get("BOLTI_MIN_PER_ENTRY", "3"))
+SPOKEN_MIN_PER_VISIT = float(os.environ.get("BOLTI_SPOKEN_MIN", "1"))
+
+
+def minutes_saved(entries: int, visits: int) -> int:
+    return max(0, round(entries * MIN_PER_ENTRY - visits * SPOKEN_MIN_PER_VISIT))
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, name TEXT, role TEXT, village TEXT, pin TEXT, language TEXT, phone TEXT,
@@ -268,6 +277,7 @@ def save_visit(worker_id: str, payload: dict, when: datetime | None = None) -> d
         visit["alert_id"] = alert_id
         visit["registers"] = [r["register"] for r in conn.execute(
             "SELECT register FROM register_entries WHERE visit_id=?", (vid,)).fetchall()]
+        visit["minutes_saved"] = minutes_saved(len(visit["registers"]), 1)
         return visit
 
 
@@ -361,8 +371,23 @@ def due_today(worker_id: str) -> list[dict]:
 def worker_stats(worker_id: str) -> dict:
     start = datetime.combine(date.today(), datetime.min.time()).astimezone().astimezone(timezone.utc)
     today_visits = list_visits(worker_id, since=iso(start))
+    week_start = iso(start - timedelta(days=6))
+
+    def entries_since(since: str) -> int:
+        return db().execute("SELECT COUNT(*) FROM register_entries r JOIN visits v ON v.id=r.visit_id "
+                            "WHERE r.worker_id=? AND v.created_at>=? AND v.source NOT LIKE 'seed%'",
+                            (worker_id, since)).fetchone()[0]
+
+    def visits_since(since: str) -> int:
+        return db().execute("SELECT COUNT(*) FROM visits WHERE worker_id=? AND created_at>=? AND source NOT LIKE 'seed%'",
+                            (worker_id, since)).fetchone()[0]
+
+    e_today, e_week = entries_since(iso(start)), entries_since(week_start)
     return {
         "visits_today": len(today_visits),
+        "entries_today": e_today,
+        "minutes_saved_today": minutes_saved(e_today, visits_since(iso(start))),
+        "minutes_saved_week": minutes_saved(e_week, visits_since(week_start)),
         "active_alerts": len(list_alerts(worker_id, "active")),
         "due_today": len(due_today(worker_id)),
         "beneficiaries": len(list_beneficiaries(worker_id)),

@@ -14,19 +14,19 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agent, fallback, rules, seed, store
+from . import agent, fallback, ivr, reports, rules, seed, store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 log = logging.getLogger("bolti")
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 DEMO = os.environ.get("BOLTI_DEMO", "true").lower() != "false"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 ALERT_PHONE = os.environ.get("ALERT_WHATSAPP_NUMBER", "").strip()
 
 
@@ -109,7 +109,9 @@ def _lang(lang: str | None) -> str:
 @app.get("/api/health")
 def health() -> dict:
     return {"ok": True, "version": VERSION, "ai": agent.ENABLED, "model": agent.MODEL if agent.ENABLED else None,
-            "agent": "Google ADK", "demo": DEMO}
+            "agent": "Google ADK", "demo": DEMO,
+            "time_model": {"min_per_entry": store.MIN_PER_ENTRY, "spoken_min_per_visit": store.SPOKEN_MIN_PER_VISIT},
+            "phone_line": bool(os.environ.get("BOLTI_PHONE_NUMBER")), "phone_number": os.environ.get("BOLTI_PHONE_NUMBER") or None}
 
 
 @app.get("/api/rules")
@@ -325,6 +327,104 @@ async def tts(body: TtsIn, user: dict = Depends(current_user)) -> Response:
         log.warning("tts failed: %s", e)
         raise HTTPException(502, "Speech is unavailable.")
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ------------------------------------------------------------------ official formats
+
+@app.get("/api/reports/hmis")
+def hmis(month: Optional[str] = None, format: str = "json", lang: str = "en", user: dict = Depends(current_user)) -> Any:
+    rep = reports.hmis_month(user["id"] if user["role"] == "worker" else None, month)
+    if format != "csv":
+        return rep
+    lang = _lang(lang)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["HMIS-style monthly summary", rep["month"], "Bolti Diary", user["name"], user.get("village") or ""])
+    w.writerow(["Section", "Data item", "Value"])
+    for it in rep["items"]:
+        w.writerow([it["section_label"], it["label"][lang].strip(), it["value"]])
+    w.writerow([])
+    w.writerow(["Note", rep["note"]])
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="bolti-hmis-{rep["month"]}.csv"'})
+
+
+# ------------------------------------------------------------------ phone-call mode (basic phones)
+
+class SimTurn(BaseModel):
+    session: Optional[str] = None
+    digits: Optional[str] = None
+    speech: Optional[str] = None
+
+
+@app.post("/api/ivr/sim")
+async def ivr_sim(body: SimTurn) -> dict:
+    """In-app phone simulator: the same call flow as the phone line, as JSON."""
+    if not DEMO:
+        raise HTTPException(403, "The phone simulator is only available in demo mode.")
+    sid = body.session if body.session and body.session in ivr.SESSIONS else ivr.new_session()
+    out = await ivr.step(sid, (body.digits or "")[:8], (body.speech or "")[:2000])
+    return {"session": sid, **out}
+
+
+class SimTts(BaseModel):
+    session: str
+    text: str
+    lang: str = "hi"
+
+
+@app.post("/api/ivr/sim/tts")
+async def ivr_sim_tts(body: SimTts) -> Response:
+    if not DEMO or body.session not in ivr.SESSIONS or not agent.ENABLED:
+        raise HTTPException(404, "Not available.")
+    try:
+        audio = await agent.tts(body.text.strip()[:600], _lang(body.lang))
+    except Exception as e:
+        log.warning("sim tts failed: %s", e)
+        raise HTTPException(502, "Speech is unavailable.")
+    return Response(audio, media_type="audio/wav")
+
+
+def _twilio_ok(request: Request, form: dict) -> bool:
+    token = os.environ.get("TWILIO_AUTH_TOKEN")
+    if not token:
+        return True
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    url = f"{proto}://{request.headers.get('host', request.url.netloc)}{request.url.path}"
+    if request.url.query:
+        url += "?" + request.url.query
+    data = url + "".join(k + form[k] for k in sorted(form))
+    sig = base64.b64encode(hmac.new(token.encode(), data.encode(), hashlib.sha1).digest()).decode()
+    return hmac.compare_digest(sig, request.headers.get("x-twilio-signature", ""))
+
+
+VOICE = {"en": "Polly.Aditi", "hi": "Polly.Aditi", "mr": "Google.mr-IN-Standard-A"}
+
+
+def _xml(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+@app.post("/api/ivr/twilio")
+async def ivr_twilio(request: Request) -> Response:
+    """Webhook for a Twilio voice number. Point the number's 'A call comes in' URL here."""
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    if not _twilio_ok(request, form):
+        raise HTTPException(403, "Bad signature.")
+    sid = "tw_" + form.get("CallSid", "")[:64]
+    out = await ivr.step(sid, form.get("Digits"), form.get("SpeechResult"), caller=None if DEMO else form.get("From"))
+    lang, loc = out["lang"], out["locale"]
+    says = "".join(f'<Say language="{"en-IN" if i == 1 and out["stage"] == "pin" else loc}" voice="{VOICE[lang]}">{_xml(x)}</Say>'
+                   for i, x in enumerate(out["say"]))
+    if out["expect"] == "hangup":
+        ivr.SESSIONS.pop(sid, None)
+        twiml = f"<Response>{says}<Hangup/></Response>"
+    else:
+        inp = {"dtmf": "dtmf", "speech": "speech", "both": "dtmf speech"}[out["expect"]]
+        twiml = (f'<Response><Gather input="{inp}" numDigits="{out["num_digits"]}" language="{loc}" speechTimeout="auto" '
+                 f'timeout="8" action="/api/ivr/twilio" method="POST">{says}</Gather>'
+                 f'<Redirect method="POST">/api/ivr/twilio</Redirect></Response>')
+    return Response('<?xml version="1.0" encoding="UTF-8"?>' + twiml, media_type="application/xml")
 
 
 # ------------------------------------------------------------------ supervisor

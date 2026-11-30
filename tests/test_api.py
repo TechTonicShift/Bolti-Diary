@@ -108,3 +108,29 @@ def test_trend_gaps_and_insights():
     assert {w["name"] for w in ins["workers"]} == {"Asha Devi", "Kavita Pawar"}
     assert any(r["name"] == "Shobha Jadhav" for r in ins["stale_referrals"])  # raised 3 days ago
     assert store.expected_anc(9) == 4 and store.expected_anc(2) == 0
+
+
+def test_time_saved_hmis_and_phone_call():
+    w = login("w_asha", "1111")
+    before = client.get("/api/home", headers=w).json()["stats"]
+    r = client.post("/api/visits", headers=w, json={"client_id": "t-time-1", "transcript": "x", "fields": {
+        "patient_name": "Anita", "pregnancy_months": 3, "systolic": 110, "diastolic": 70, "hemoglobin": 10.5,
+        "symptoms": [], "medicines": [{"name": "Iron (IFA) tablets", "quantity": 30}]}})
+    assert r.status_code == 200 and r.json()["minutes_saved"] > 0
+    after = client.get("/api/home", headers=w).json()["stats"]
+    assert after["minutes_saved_today"] > before["minutes_saved_today"] and after["entries_today"] > before["entries_today"]
+    rep = client.get("/api/reports/hmis", headers=w).json()
+    vals = {i["code"]: i["value"] for i in rep["items"]}
+    assert vals["hb_tested"] >= 1 and vals["hb_below_11"] >= 1 and vals["ifa_tablets"] >= 30
+    csv_ = client.get("/api/reports/hmis?format=csv&month=" + rep["month"], headers=w)
+    assert csv_.status_code == 200 and "HMIS" in csv_.text
+    assert client.get("/api/reports/hmis").status_code == 401
+    # phone simulator: PIN -> prompt (no Gemini key in tests, so the call says so and ends)
+    s1 = client.post("/api/ivr/sim", json={}).json()
+    assert s1["expect"] == "dtmf" and s1["session"]
+    s2 = client.post("/api/ivr/sim", json={"session": s1["session"], "digits": "0000"}).json()
+    assert s2["stage"] == "pin"
+    s3 = client.post("/api/ivr/sim", json={"session": s1["session"], "digits": "1111"}).json()
+    assert s3["expect"] == "hangup"
+    tw = client.post("/api/ivr/twilio", data={"CallSid": "CA1"})
+    assert tw.status_code == 200 and "<Gather" in tw.text

@@ -182,6 +182,59 @@ export const MEDICINE_NAMES = {
   Paracetamol: { hi: 'पैरासिटामोल', mr: 'पॅरासिटामॉल' },
 };
 
+// v1.3: time saved, voice-only mode, phone-call mode, official formats
+Object.assign(S.en, {
+  ts_today: '≈ {n} min of register writing saved today', ts_lines: '{n} register lines filled by voice', ts_week: '≈ {n} min saved this week',
+  ts_none: 'Each spoken visit saves about 10 minutes of writing.', ts_model: 'Estimate: ~{a} min per handwritten line, ~{b} min to speak a visit.',
+  ts_saved: '≈ {n} min of writing saved',
+  voice_only: 'Voice only (hide the typing box)', type_instead: 'Type instead', voice_hint: 'Just speak. I will write it down.',
+  phone_link: 'No smartphone? Try phone-call mode', phone_title: 'Phone-call mode', phone_sub: 'For basic phones: call, enter your PIN, speak the visit, press 1 to save.',
+  phone_call: 'Call Bolti Diary', phone_end: 'End call', phone_speak: 'Speak now', phone_listening: 'Listening…', phone_wait: 'Connecting…',
+  phone_ended: 'Call ended', phone_demo_note: 'Simulator of the phone line. A real number (Twilio or Exotel) uses the same flow.', phone_type: 'Type what you would say',
+  phone_number: 'Call {n} from any phone',
+  reg_hmis: 'HMIS (monthly)', hmis_title: 'HMIS monthly summary', hmis_month: 'Month', hmis_item: 'Data item', hmis_value: 'Value',
+  hmis_note: 'Counted from your voice-recorded visits. Item numbers follow your state HMIS format; confirm with the district HMIS officer.',
+  mcp_btn: 'MCP card', mcp_title: 'Mother and Child Protection Card', mcp_sub: 'Ante-natal care record (digital copy)',
+  mcp_name: 'Name', mcp_husband: 'Husband', mcp_village: 'Village', mcp_worker: 'ASHA', mcp_phone: 'Phone', mcp_reg: 'Registered (first visit)',
+  mcp_months: 'Pregnancy now', mcp_edd: 'Expected delivery (estimated)', mcp_visit: 'Visit', mcp_date: 'Date', mcp_month: 'Month', mcp_weight: 'Weight (kg)',
+  mcp_bp: 'BP', mcp_hb: 'Hb', mcp_ifa: 'IFA', mcp_ca: 'Calcium', mcp_signs: 'Danger signs / problems', mcp_ref: 'Referred',
+  mcp_blank: 'LMP, blood group and TT doses are not captured by voice yet. Fill them by hand.', yes: 'Yes',
+});
+Object.assign(S.hi, {
+  ts_today: 'आज रजिस्टर लिखने के ≈ {n} मिनट बचे', ts_lines: '{n} रजिस्टर लाइनें आवाज़ से भरीं', ts_week: 'इस हफ़्ते ≈ {n} मिनट बचे',
+  ts_none: 'हर बोली गई भेंट लगभग 10 मिनट की लिखाई बचाती है।', ts_model: 'अनुमान: हाथ से एक लाइन ~{a} मिनट, बोलकर एक भेंट ~{b} मिनट।',
+  ts_saved: 'लिखाई के ≈ {n} मिनट बचे',
+  voice_only: 'सिर्फ़ आवाज़ (टाइप बॉक्स छिपाएँ)', type_instead: 'टाइप करें', voice_hint: 'बस बोलिए। मैं लिख लूँगी।',
+  phone_link: 'स्मार्टफ़ोन नहीं है? फ़ोन-कॉल मोड आज़माएँ', phone_title: 'फ़ोन-कॉल मोड', phone_sub: 'साधारण फ़ोन के लिए: कॉल करें, पिन दबाएँ, भेंट बोलें, सेव के लिए 1 दबाएँ।',
+  phone_call: 'बोलती डायरी को कॉल करें', phone_end: 'कॉल काटें', phone_speak: 'अब बोलिए', phone_listening: 'सुन रही हूँ…', phone_wait: 'जुड़ रहा है…',
+  phone_ended: 'कॉल खत्म', phone_demo_note: 'यह फ़ोन लाइन का सिम्युलेटर है। असली नंबर (Twilio या Exotel) यही प्रक्रिया चलाता है।', phone_type: 'जो बोलना है वह टाइप करें',
+  phone_number: 'किसी भी फ़ोन से {n} पर कॉल करें',
+  reg_hmis: 'HMIS (मासिक)', hmis_title: 'HMIS मासिक सारांश', hmis_month: 'महीना', hmis_item: 'डेटा आइटम', hmis_value: 'संख्या',
+  hmis_note: 'आपकी आवाज़ से दर्ज भेंटों से गिना गया। आइटम नंबर राज्य के HMIS फ़ॉर्मेट के अनुसार; ज़िला HMIS अधिकारी से पुष्टि करें।',
+  mcp_btn: 'MCP कार्ड', mcp_title: 'माँ और बच्चा सुरक्षा कार्ड (MCP)', mcp_sub: 'प्रसव-पूर्व जाँच रिकॉर्ड (डिजिटल कॉपी)',
+  mcp_name: 'नाम', mcp_husband: 'पति', mcp_village: 'गाँव', mcp_worker: 'आशा', mcp_phone: 'फ़ोन', mcp_reg: 'पंजीकरण (पहली भेंट)',
+  mcp_months: 'अभी गर्भावस्था', mcp_edd: 'संभावित प्रसव (अनुमान)', mcp_visit: 'भेंट', mcp_date: 'तारीख', mcp_month: 'महीना', mcp_weight: 'वज़न (किलो)',
+  mcp_bp: 'बीपी', mcp_hb: 'Hb', mcp_ifa: 'IFA', mcp_ca: 'कैल्शियम', mcp_signs: 'खतरे के लक्षण / तकलीफ़', mcp_ref: 'रेफर',
+  mcp_blank: 'LMP, ब्लड ग्रुप और TT टीके अभी आवाज़ से दर्ज नहीं होते। इन्हें हाथ से भरें।', yes: 'हाँ',
+});
+Object.assign(S.mr, {
+  ts_today: 'आज रजिस्टर लिहिण्याची ≈ {n} मिनिटे वाचली', ts_lines: '{n} रजिस्टर ओळी आवाजाने भरल्या', ts_week: 'या आठवड्यात ≈ {n} मिनिटे वाचली',
+  ts_none: 'प्रत्येक बोललेली भेट सुमारे 10 मिनिटांचे लिखाण वाचवते.', ts_model: 'अंदाज: हाताने एक ओळ ~{a} मिनिटे, बोलून एक भेट ~{b} मिनिट.',
+  ts_saved: 'लिखाणाची ≈ {n} मिनिटे वाचली',
+  voice_only: 'फक्त आवाज (टाइप बॉक्स लपवा)', type_instead: 'टाइप करा', voice_hint: 'फक्त बोला. मी लिहून घेते.',
+  phone_link: 'स्मार्टफोन नाही? फोन-कॉल मोड वापरून पहा', phone_title: 'फोन-कॉल मोड', phone_sub: 'साध्या फोनसाठी: कॉल करा, पिन दाबा, भेट सांगा, जतन करण्यासाठी 1 दाबा.',
+  phone_call: 'बोलती डायरीला कॉल करा', phone_end: 'कॉल बंद करा', phone_speak: 'आता बोला', phone_listening: 'ऐकत आहे…', phone_wait: 'जोडत आहे…',
+  phone_ended: 'कॉल संपला', phone_demo_note: 'हा फोन लाइनचा सिम्युलेटर आहे. खरा नंबर (Twilio किंवा Exotel) हीच प्रक्रिया वापरतो.', phone_type: 'जे बोलायचे ते टाइप करा',
+  phone_number: 'कोणत्याही फोनवरून {n} वर कॉल करा',
+  reg_hmis: 'HMIS (मासिक)', hmis_title: 'HMIS मासिक सारांश', hmis_month: 'महिना', hmis_item: 'डेटा आयटम', hmis_value: 'संख्या',
+  hmis_note: 'तुमच्या आवाजाने नोंदलेल्या भेटींमधून मोजले. आयटम क्रमांक राज्याच्या HMIS फॉरमॅटनुसार; जिल्हा HMIS अधिकाऱ्यांकडून खात्री करा.',
+  mcp_btn: 'MCP कार्ड', mcp_title: 'माता व बाल संरक्षण कार्ड (MCP)', mcp_sub: 'प्रसूतीपूर्व तपासणी नोंद (डिजिटल प्रत)',
+  mcp_name: 'नाव', mcp_husband: 'पती', mcp_village: 'गाव', mcp_worker: 'आशा', mcp_phone: 'फोन', mcp_reg: 'नोंदणी (पहिली भेट)',
+  mcp_months: 'सध्याची गर्भावस्था', mcp_edd: 'अपेक्षित प्रसूती (अंदाज)', mcp_visit: 'भेट', mcp_date: 'तारीख', mcp_month: 'महिना', mcp_weight: 'वजन (किलो)',
+  mcp_bp: 'बीपी', mcp_hb: 'Hb', mcp_ifa: 'IFA', mcp_ca: 'कॅल्शियम', mcp_signs: 'धोक्याची लक्षणे / त्रास', mcp_ref: 'रेफर',
+  mcp_blank: 'LMP, रक्तगट आणि TT डोस अजून आवाजाने नोंदवले जात नाहीत. ते हाताने भरा.', yes: 'हो',
+});
+
 let lang = 'en';
 export const setLang = (l) => { lang = S[l] ? l : 'en'; document.documentElement.lang = lang; };
 export const getLang = () => lang;

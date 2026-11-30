@@ -5,7 +5,7 @@ export const state = {
   token: localStorage.getItem('bolti.token'),
   user: saved('bolti.user', null),
   lang: localStorage.getItem('bolti.lang') || 'en',
-  settings: { stt: 'auto', tts: 'auto', autoReadback: true, voiceConfirm: true, ...saved('bolti.settings', {}) },
+  settings: { stt: 'auto', tts: 'auto', autoReadback: true, voiceConfirm: true, voiceOnly: true, ...saved('bolti.settings', {}) },
   health: saved('bolti.health', null),
   sttBroken: false,
 };

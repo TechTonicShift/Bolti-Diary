@@ -42,7 +42,7 @@ const draft = {
 
 // ------------------------------------------------------------------ router
 const routes = { login: viewLogin, home: viewHome, record: viewRecord, confirm: viewConfirm, saved: viewSaved, registers: viewRegisters,
-  ask: viewAsk, alerts: viewAlerts, b: viewProfile, queue: viewSupervisor, workers: viewWorkers };
+  ask: viewAsk, alerts: viewAlerts, b: viewProfile, queue: viewSupervisor, workers: viewWorkers, phone: viewPhone, mcp: viewMcp };
 export const go = (path) => { if (location.hash === '#/' + path) render(); else location.hash = '/' + path; };
 let renderSeq = 0;
 
@@ -54,7 +54,7 @@ async function render() {
   if (!state.token && name !== 'login') return go('login');
   const fallback = state.user?.role === 'supervisor' ? 'queue' : 'home';
   const fn = routes[name] || (() => go(state.token ? fallback : 'login'));
-  if (state.user?.role === 'supervisor' && ['home', 'record', 'confirm', 'saved', 'ask', 'alerts'].includes(name)) return go('queue');
+  if (state.user?.role === 'supervisor' && ['home', 'record', 'confirm', 'saved', 'ask', 'alerts', 'phone'].includes(name)) return go('queue');
   if (state.user?.role === 'worker' && ['queue', 'workers'].includes(name)) return go('home');
   document.body.dataset.route = name || 'login';
   renderShell(name);
@@ -76,7 +76,7 @@ window.addEventListener('hashchange', render);
 function renderShell(route) {
   const signedIn = !!state.token;
   $('#topbar').hidden = !signedIn;
-  $('#nav').hidden = !signedIn || ['record', 'confirm', 'saved'].includes(route);
+  $('#nav').hidden = !signedIn || ['record', 'confirm', 'saved', 'phone', 'mcp'].includes(route);
   if (!signedIn) return;
   const sup = state.user.role === 'supervisor';
   const items = sup
@@ -136,6 +136,7 @@ function openSettings() {
     <div class="set-row"><label>${t('voice_output')}</label>${seg('tts', s.tts, [['auto', t('auto')], ['device', t('device')], ['gemini', t('gemini')]])}</div>
     <label class="toggle"><input type="checkbox" data-toggle="autoReadback" ${s.autoReadback ? 'checked' : ''}><span>${t('auto_readback')}</span></label>
     <label class="toggle"><input type="checkbox" data-toggle="voiceConfirm" ${s.voiceConfirm ? 'checked' : ''}><span>${t('voice_confirm')}</span></label>
+    <label class="toggle"><input type="checkbox" data-toggle="voiceOnly" ${s.voiceOnly ? 'checked' : ''}><span>${t('voice_only')}</span></label>
     <p class="ai-status ${h?.ai ? 'on' : ''}">${icon(h?.ai ? 'sparkles' : 'shield-check')} ${esc(h?.ai ? t('ai_on', { model: h.model }) : t('ai_off'))}</p>
     <p class="fine">${t('safety')}</p>
     <div class="sheet-actions">
@@ -284,6 +285,13 @@ async function viewHome(query, alive) {
       </div>
     </section>
 
+    <section class="saved-time" aria-live="polite">
+      ${icon('clock')}
+      <div><strong>${s.minutes_saved_today > 0 ? t('ts_today', { n: s.minutes_saved_today }) : t('ts_none')}</strong>
+        <span>${s.entries_today > 0 ? t('ts_lines', { n: s.entries_today }) + ' · ' : ''}${s.minutes_saved_week > 0 ? t('ts_week', { n: s.minutes_saved_week }) : ''}</span>
+        <small>${t('ts_model', { a: state.health?.time_model?.min_per_entry ?? 3, b: state.health?.time_model?.spoken_min_per_visit ?? 1 })}</small></div>
+    </section>
+
     <section class="briefing" id="briefing">
       <button class="play" id="playBriefing" aria-label="${t('play_briefing')}">${icon('play')}</button>
       <div class="briefing-body">
@@ -318,6 +326,8 @@ async function viewHome(query, alive) {
         <span class="row-text"><strong>${esc(g.beneficiary.name)}</strong>${g.gaps.map((x) => `<span class="gap ${x.code}">${icon(gapIcon(x.code), 'tiny')} ${esc(gapText(x))}</span>`).join('')}</span>
         ${icon('chevron-right', 'muted')}</a>`).join('')}
     </section>` : ''}
+
+    <a class="phone-link" href="#/phone">${icon('phone')} <span>${t('phone_link')}</span>${icon('chevron-right', 'muted')}</a>
 
     <section class="block">
       <h2 class="block-title">${icon('history')} ${t('recent_title')}</h2>
@@ -386,7 +396,7 @@ function bindMic({ onText, onFinal, short = false }) {
     } catch (e) {
       setState('idle');
       toast(e.code === 'not-allowed' ? t('mic_denied') : e.code === 'no-stt' ? t('no_stt') : t('stt_failed'), 'warn');
-      if (e.code === 'no-stt' || e.code === 'not-allowed') $('#note')?.focus();
+      if (e.code === 'no-stt' || e.code === 'not-allowed') { const w = $('#noteWrap'); if (w) w.hidden = false; const g = $('#goBtn'); if (g) g.hidden = false; $('#showType')?.setAttribute('hidden', ''); $('#note')?.focus(); }
     }
   };
   btn.onclick = start;
@@ -441,7 +451,8 @@ async function viewRecord(bid, query, alive) {
     <section class="record">
       <header class="sub-head"><a class="icon-btn" href="#/home" aria-label="${t('back')}">${icon('arrow-left')}</a><h1>${esc(forced ? t('rec_for', { name: forced.name }) : t('rec_title'))}</h1></header>
       ${micMarkup()}
-      <div class="note-wrap">
+      ${state.settings.voiceOnly ? `<p class="voice-hint">${t('voice_hint')}</p><button class="btn ghost small" id="showType" type="button">${icon('keyboard')} ${t('type_instead')}</button>` : ''}
+      <div class="note-wrap" id="noteWrap" ${state.settings.voiceOnly ? 'hidden' : ''}>
         <textarea id="note" class="note" rows="4" aria-label="${esc(t('rec_title'))}" aria-describedby="example"></textarea>
         <div class="example" id="example"><span>${t('rec_hint')}</span><q>${esc(t('rec_example'))}</q><small>${icon('keyboard', 'tiny')} ${esc(t('rec_ph'))}</small></div>
       </div>
@@ -449,6 +460,8 @@ async function viewRecord(bid, query, alive) {
       ${pickSttEngine() === 'none' ? `<p class="engine-note">${esc(t('no_stt'))}</p>` : ''}
     </section>`;
   const note = $('#note'), goBtn = $('#goBtn'), example = $('#example');
+  if (state.settings.voiceOnly) goBtn.hidden = true;
+  $('#showType')?.addEventListener('click', () => { $('#noteWrap').hidden = false; goBtn.hidden = false; $('#showType').hidden = true; note.focus(); });
   const sync = () => { goBtn.disabled = !note.value.trim(); example.hidden = !!note.value.trim(); };
   note.addEventListener('input', sync);
   const run = async () => {
@@ -462,7 +475,7 @@ async function viewRecord(bid, query, alive) {
   goBtn.onclick = run;
   note.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run(); });
   const mic = bindMic({ onText: (x) => { note.value = x; sync(); }, onFinal: (x) => { note.value = x; sync(); run(); } });
-  if (query.auto && pickSttEngine() !== 'none') mic.start(); else note.focus();
+  if (query.auto && pickSttEngine() !== 'none') mic.start(); else if (!state.settings.voiceOnly || pickSttEngine() === 'none') { const w = $('#noteWrap'); if (w) w.hidden = false; goBtn.hidden = false; $('#showType')?.setAttribute('hidden', ''); note.focus(); }
 }
 
 // ------------------------------------------------------------------ confirm (Verify step)
@@ -630,7 +643,7 @@ async function viewConfirm(query, alive) {
     try {
       const v = await api('/api/visits', { method: 'POST', json: payload });
       result = { offline: false, name: v.beneficiary_name, registers: v.registers, risk: v.risk, beneficiary_id: v.beneficiary_id,
-        phone: v.beneficiary_phone, village: v.village, months: d.fields.pregnancy_months, when: v.created_at };
+        phone: v.beneficiary_phone, village: v.village, months: d.fields.pregnancy_months, when: v.created_at, minutes_saved: v.minutes_saved };
     } catch (e) {
       if (e.status && e.status !== 0 && e.status < 500) { busy = false; btn.disabled = false; btn.innerHTML = `${icon('check')} ${t('confirm_save')}`; return toast(e.message, 'warn'); }
       await queue.add(payload);
@@ -641,7 +654,7 @@ async function viewConfirm(query, alive) {
       if (d.risk.level === 'refer') regs.push('high_risk');
       const cached = d.match?.id ? ((await api('/api/beneficiaries', { cache: true }).catch(() => [])) || []).find?.((b) => b.id === d.match.id) : null;
       result = { offline: true, name: d.match?.name || d.fields.patient_name, registers: regs, risk: d.risk, beneficiary_id: d.match?.id,
-        phone: cached?.phone, village: cached?.village || state.user.village, months: d.fields.pregnancy_months, when: new Date().toISOString() };
+        phone: cached?.phone, village: cached?.village || state.user.village, months: d.fields.pregnancy_months, when: new Date().toISOString(), minutes_saved: Math.max(0, regs.length * (state.health?.time_model?.min_per_entry ?? 3) - (state.health?.time_model?.spoken_min_per_visit ?? 1)) };
     }
     sessionStorage.setItem('bolti.saved', JSON.stringify(result));
     draft.clear();
@@ -722,6 +735,7 @@ async function viewSaved(query, alive) {
     <section class="saved ${refer ? 'refer' : ''}">
       <div class="tick">${icon('circle-check')}</div>
       <h1>${t('saved_title', { n: r.registers.length })}</h1>
+      ${r.minutes_saved > 0 ? `<p class="time-chip">${icon('clock', 'tiny')} ${t('ts_saved', { n: Math.round(r.minutes_saved) })}</p>` : ''}
       ${r.offline ? `<p class="offline-note">${icon('cloud-upload', 'tiny')} ${t('saved_offline')}</p>` : ''}
       <ul class="reg-list">${r.registers.map((g) => `<li>${icon(g === 'high_risk' ? 'triangle-alert' : g === 'medicine' ? 'pill' : g === 'child_growth' ? 'baby' : g === 'anc' ? 'heart-pulse' : 'clipboard-list')}<span>${t('reg_' + g)}</span>${icon('check', 'ok')}</li>`).join('')}</ul>
       ${refer ? `<div class="refer-card" role="alert">
@@ -755,6 +769,7 @@ const REG_COLS = {
 
 async function viewRegisters(name = 'home_visit', query, alive) {
   if (typeof name === 'object') { alive = query; query = name; name = 'home_visit'; }
+  if (name === 'hmis') return viewHmis(query, alive);
   if (!REG_COLS[name]) name = 'home_visit';
   const rows = await api(`/api/registers/${name}`, { cache: true });
   if (!alive()) return;
@@ -764,7 +779,7 @@ async function viewRegisters(name = 'home_visit', query, alive) {
     <section class="registers">
       <header class="page-head"><h1>${t('reg_title')}</h1>
         <div class="head-actions"><button class="icon-btn" data-act="csv" aria-label="${t('download_csv')}">${icon('download')}</button><button class="icon-btn" data-act="print" aria-label="${t('print')}">${icon('printer')}</button></div></header>
-      <nav class="tabs" aria-label="${t('reg_title')}">${Object.keys(REG_COLS).map((r) => `<a href="#/registers/${r}" class="${r === name ? 'on' : ''}" ${r === name ? 'aria-current="page"' : ''}>${t('reg_' + r)}</a>`).join('')}</nav>
+      <nav class="tabs" aria-label="${t('reg_title')}">${[...Object.keys(REG_COLS), 'hmis'].map((r) => `<a href="#/registers/${r}" class="${r === name ? 'on' : ''}" ${r === name ? 'aria-current="page"' : ''}>${t('reg_' + r)}</a>`).join('')}</nav>
       <div class="book">
         <h2 class="book-title">${t('reg_' + name)} <span>${rows.length}</span></h2>
         ${rows.length ? `<div class="table-wrap"><table class="ledger-table"><thead><tr><th class="sn">#</th>${cols.map(([c]) => `<th>${t(c)}</th>`).join('')}</tr></thead>
@@ -786,6 +801,138 @@ async function viewRegisters(name = 'home_visit', query, alive) {
       } catch { toast(t('offline_action'), 'warn'); }
     }
   });
+}
+
+// ------------------------------------------------------------------ HMIS monthly summary (official format)
+async function viewHmis(query, alive) {
+  const month = query.month || '';
+  const rep = await api(`/api/reports/hmis${month ? `?month=${month}` : ''}`, { cache: true });
+  if (!alive()) return;
+  const L = getLang();
+  let sec = '';
+  view().innerHTML = `
+    <section class="registers">
+      <header class="page-head"><h1>${t('reg_title')}</h1>
+        <div class="head-actions"><button class="icon-btn" data-act="csv" aria-label="${t('download_csv')}">${icon('download')}</button><button class="icon-btn" data-act="print" aria-label="${t('print')}">${icon('printer')}</button></div></header>
+      <nav class="tabs" aria-label="${t('reg_title')}">${[...Object.keys(REG_COLS), 'hmis'].map((r) => `<a href="#/registers/${r}" class="${r === 'hmis' ? 'on' : ''}" ${r === 'hmis' ? 'aria-current="page"' : ''}>${t('reg_' + r)}</a>`).join('')}</nav>
+      <div class="book">
+        <h2 class="book-title">${t('hmis_title')} <span>${esc(rep.month)}</span></h2>
+        <label class="month-pick">${t('hmis_month')} <input type="month" id="hmisMonth" value="${esc(rep.month)}"></label>
+        <div class="table-wrap"><table class="ledger-table hmis"><thead><tr><th>${t('hmis_item')}</th><th class="num-col">${t('hmis_value')}</th></tr></thead><tbody>
+        ${rep.items.map((it) => { const head = it.section !== sec ? `<tr class="sec"><td colspan="2">${esc(it.section_label)}</td></tr>` : ''; sec = it.section; return `${head}<tr><td>${esc(it.label[L] || it.label.en)}</td><td class="num-col"><b>${it.value}</b></td></tr>`; }).join('')}
+        </tbody></table></div>
+        <p class="fine">${t('hmis_note')}</p>
+      </div>
+    </section>`;
+  $('.tabs .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  $('#hmisMonth').onchange = (e) => go('registers/hmis?month=' + e.target.value);
+  view().addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'print') window.print();
+    if (act === 'csv') {
+      try {
+        const blob = await (await api(`/api/reports/hmis?format=csv&lang=${L}&month=${rep.month}`, { raw: true })).blob();
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `bolti-hmis-${rep.month}.csv` });
+        document.body.append(a); a.click(); a.remove();
+      } catch { toast(t('offline_action'), 'warn'); }
+    }
+  });
+}
+
+// ------------------------------------------------------------------ MCP card (digital copy of the ANC record)
+async function viewMcp(id, query, alive) {
+  const b = await api(`/api/beneficiaries/${id}`);
+  if (!alive()) return;
+  const visits = [...b.visits].reverse().filter((v) => v.fields.systolic || v.fields.weight_kg || v.fields.hemoglobin || (v.fields.medicines || []).length);
+  const qty = (v, re) => (v.fields.medicines || []).filter((m) => re.test(m.name || '')).reduce((n, m) => n + (Number(m.quantity) || 0), 0) || '';
+  const first = [...b.visits].reverse().find((v) => v.fields.pregnancy_months || v.fields.systolic);
+  const months = b.current_months ? Math.floor(b.current_months) : '';
+  const edd = b.current_months ? new Date(Date.now() + (9 - b.current_months) * 30.4 * 86400000) : null;
+  const signs = (v) => (v.fields.symptoms || []).map((c) => symptomLabel(c, getLang())).join(', ');
+  view().innerHTML = `
+    <section class="mcp">
+      <header class="sub-head no-print"><a class="icon-btn" href="javascript:history.back()" aria-label="${t('back')}">${icon('arrow-left')}</a><h1>${t('mcp_btn')}</h1>
+        <button class="icon-btn" data-act="print" aria-label="${t('print')}">${icon('printer')}</button></header>
+      <div class="mcp-card">
+        <h2>${t('mcp_title')}</h2><p class="mcp-sub">${t('mcp_sub')}</p>
+        <dl class="mcp-grid">
+          <dt>${t('mcp_name')}</dt><dd>${esc(b.name)}</dd>
+          <dt>${t('mcp_husband')}</dt><dd>${esc(b.husband || '')}</dd>
+          <dt>${t('mcp_village')}</dt><dd>${esc(b.village || '')}</dd>
+          <dt>${t('mcp_worker')}</dt><dd>${esc(state.user.name)}</dd>
+          <dt>${t('mcp_reg')}</dt><dd>${first ? esc(fmtDate(first.created_at, { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</dd>
+          <dt>${t('mcp_months')}</dt><dd>${months ? t('months_val', { n: months }) : ''}</dd>
+          <dt>${t('mcp_edd')}</dt><dd>${edd ? esc(fmtDate(edd.toISOString(), { month: 'short', year: 'numeric' })) : ''}</dd>
+        </dl>
+        <div class="table-wrap"><table class="ledger-table mcp-table"><thead><tr><th>#</th><th>${t('mcp_date')}</th><th>${t('mcp_month')}</th><th>${t('mcp_weight')}</th><th>${t('mcp_bp')}</th><th>${t('mcp_hb')}</th><th>${t('mcp_ifa')}</th><th>${t('mcp_ca')}</th><th>${t('mcp_signs')}</th><th>${t('mcp_ref')}</th></tr></thead>
+        <tbody>${visits.map((v, i) => `<tr><td>${i + 1}</td><td>${esc(fmtDate(v.created_at, { day: 'numeric', month: 'numeric', year: '2-digit' }))}</td><td>${v.fields.pregnancy_months ?? ''}</td><td>${v.fields.weight_kg ?? ''}</td><td>${v.fields.systolic ? `${v.fields.systolic}/${v.fields.diastolic ?? ''}` : ''}</td><td>${v.fields.hemoglobin ?? ''}</td><td>${qty(v, /iron|ifa/i)}</td><td>${qty(v, /calcium/i)}</td><td>${esc(signs(v))}</td><td>${v.risk?.level === 'refer' ? t('yes') : ''}</td></tr>`).join('') || `<tr><td colspan="10">${t('no_recent')}</td></tr>`}</tbody></table></div>
+        <p class="fine">${t('mcp_blank')}</p>
+      </div>
+    </section>`;
+  view().addEventListener('click', (e) => { if (e.target.closest('[data-act="print"]')) window.print(); });
+}
+
+// ------------------------------------------------------------------ phone-call mode (simulator of the real phone line)
+async function viewPhone(query, alive) {
+  const h = state.health || {};
+  view().innerHTML = `
+    <section class="phone-mode">
+      <header class="sub-head"><a class="icon-btn" href="#/home" aria-label="${t('back')}">${icon('arrow-left')}</a><h1>${t('phone_title')}</h1></header>
+      <p class="lead">${t('phone_sub')}</p>
+      ${h.phone_number ? `<p class="phone-no">${icon('phone')} ${t('phone_number', { n: esc(h.phone_number) })}</p>` : ''}
+      <div class="handset" id="handset" data-state="idle">
+        <div class="screen" id="callLog" aria-live="polite"></div>
+        <div class="dial-status" id="callState">${t('phone_ended')}</div>
+        <div class="keypad" id="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, ''].map((k) => k === '' ? '<span></span>' : `<button data-key="${k}">${k}</button>`).join('')}</div>
+        <div class="call-actions">
+          <button class="btn primary" id="callBtn">${icon('phone')} ${t('phone_call')}</button>
+          <button class="btn danger" id="endBtn" hidden>${icon('phone')} ${t('phone_end')}</button>
+        </div>
+        <form id="sayForm" class="say-form" hidden><button type="button" class="icon-btn solid" id="sayMic" aria-label="${t('phone_speak')}">${icon('mic')}</button>
+          <input class="input" id="sayText" placeholder="${esc(t('phone_type'))}" autocomplete="off"><button class="icon-btn solid" aria-label="${t('ask_send')}">${icon('send')}</button></form>
+      </div>
+      <p class="fine">${t('phone_demo_note')}</p>
+    </section>`;
+  const log = $('#callLog'), stateEl = $('#callState'), hs = $('#handset');
+  let session = null, ended = true, expect = 'dtmf', busy = false, pinBuf = '', stage = 'pin';
+  const line = (who, text) => { log.insertAdjacentHTML('beforeend', `<p class="ln ${who}">${esc(text)}</p>`); log.scrollTop = log.scrollHeight; };
+  const setUi = () => {
+    hs.dataset.state = ended ? 'idle' : 'live';
+    $('#callBtn').hidden = !ended; $('#endBtn').hidden = ended;
+    $('#sayForm').hidden = ended || !['speech', 'both'].includes(expect);
+    $('#keypad').classList.toggle('dim', ended || !['dtmf', 'both'].includes(expect));
+    stateEl.textContent = ended ? t('phone_ended') : busy ? t('phone_wait') : ['speech', 'both'].includes(expect) ? t('phone_speak') : '';
+  };
+  const speakLines = async (lines, lang) => {
+    for (const l of lines) { if (ended || !alive()) return; line('bot', l); await speak(l, lang); }
+  };
+  const turn = async (payload) => {
+    if (busy) return; busy = true; setUi();
+    try {
+      const r = await api('/api/ivr/sim', { method: 'POST', json: { session, ...payload } });
+      session = r.session; expect = r.expect; stage = r.stage; busy = false;
+      if (r.saved) { line('sys', `✓ ${(r.saved.registers || []).length} registers · ≈ ${r.saved.minutes_saved ?? 0} min saved`); }
+      if (expect === 'hangup') ended = true;
+      setUi();
+      await speakLines(r.say, r.lang === 'mr' || r.lang === 'hi' || r.lang === 'en' ? r.lang : 'en');
+      if (expect === 'hangup') { ended = true; setUi(); }
+    } catch (e) { busy = false; ended = true; line('sys', e.status === 0 ? t('offline_action') : (e.message || t('error_generic'))); setUi(); }
+  };
+  $('#callBtn').onclick = () => { log.innerHTML = ''; session = null; ended = false; pinBuf = ''; expect = 'dtmf'; stage = 'pin'; turn({}); };
+  $('#endBtn').onclick = () => { ended = true; stopSpeaking(); stopListening(); setUi(); };
+  $('#keypad').onclick = (e) => {
+    const k = e.target.closest('[data-key]')?.dataset.key; if (k === undefined || ended || busy || !['dtmf', 'both'].includes(expect)) return;
+    stopSpeaking(); line('me', k);
+    if (stage !== 'pin') return turn({ digits: k });
+    pinBuf += k; if (pinBuf.length >= 4) { const d = pinBuf; pinBuf = ''; turn({ digits: d }); }
+  };
+  $('#sayForm').onsubmit = (e) => { e.preventDefault(); const v = $('#sayText').value.trim(); if (!v) return; $('#sayText').value = ''; stopSpeaking(); line('me', v); turn({ speech: v }); };
+  $('#sayMic').onclick = async () => {
+    if (isListening()) { stopListening(); return; }
+    stopSpeaking();
+    try { const text = await listen({ lang: getLang(), short: false, maxMs: 30000 }); if (text) { $('#sayText').value = ''; line('me', text); turn({ speech: text }); } }
+    catch { toast(t('mic_denied'), 'warn'); }
+  };
 }
 
 // ------------------------------------------------------------------ beneficiary profile
@@ -820,6 +967,7 @@ async function viewProfile(id, query, alive) {
       <div class="profile-actions">
         ${worker ? `<a class="btn primary" href="#/record/${b.id}?auto=1">${icon('mic')} ${t('record_for_btn')}</a>` : ''}
         ${b.phone ? `<a class="btn ghost" href="tel:${esc(b.phone)}">${icon('phone')} ${t('call')}</a>` : ''}
+        ${b.kind === 'pregnant' ? `<a class="btn ghost" href="#/mcp/${b.id}">${icon('clipboard-list')} ${t('mcp_btn')}</a>` : ''}
       </div>
       ${b.alerts.filter((a) => a.status !== 'resolved').map((a) => `<div class="risk refer compact"><strong>${t('risk_refer_title')}</strong><p>${esc(riskReasons(a.reasons))}</p><span class="pill ${a.status}">${t('status_' + a.status)}</span></div>`).join('')}
       ${(b.care_gaps || []).length ? `<div class="gap-card"><strong>${icon('activity', 'tiny')} ${t('gaps_title')}</strong>${b.care_gaps.map((x) => `<span class="gap ${x.code}">${icon(gapIcon(x.code), 'tiny')} ${esc(gapText(x))}</span>`).join('')}</div>` : ''}

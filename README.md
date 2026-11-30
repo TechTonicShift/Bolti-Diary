@@ -35,6 +35,10 @@ No API keys are needed. Without a key, extraction, danger alerts, briefings and 
 | 7 | **Voice questions** | “Who needs follow-up today? Only names.” “What was Sunita's last BP?” The agent answers from her records only, using tools, and speaks the answer. |
 | 8a | **WhatsApp alerts** | On a referral, one tap opens WhatsApp with a ready message: to the family (what was found, go to the PHC today, call 108, bring the MCP card) in the worker's language, and to the supervisor (patient, danger signs, link to the case). Sent from the worker's own WhatsApp: no SIM, API or cost. |
 | 8b | **Memory across visits** | BP trend alert (“BP rising at 3 visits in a row: 118 → 128 → 136”) flags a watch before the 140 line is crossed. Care gaps per mother: missed ANC check-ups (4 by month 9), iron tablets against the 180 target, BP not taken. Shown on Home, the profile, the briefing and to the Ask agent. |
+| 9 | **Time saved today** | Home and the saved screen show the minutes of register writing avoided (≈3 min per handwritten line vs ≈1 min to speak a visit). The assumption is printed under the number and set with `BOLTI_MIN_PER_ENTRY` / `BOLTI_SPOKEN_MIN`. It is an estimate, not a measurement. |
+| 10 | **Voice-only mode** | On by default: the Speak screen shows only the mic. “Type instead” (or Settings) brings the text box back; it also appears automatically if the phone has no speech input. |
+| 11 | **Phone-call mode** | For basic phones with no data: call a number, enter the PIN, speak the visit, hear the read-back, press 1 or say “haan” to save. `backend/app/ivr.py` is a provider-neutral call flow; `/api/ivr/twilio` is a Twilio webhook and `/api/ivr/sim` powers the in-app simulator (Home → “No smartphone?”). |
+| 12 | **Official formats** | Registers → *HMIS (monthly)*: ANC, anaemia, hypertension, referral and MUAC counts for a month, CSV/print. Profile → *MCP card*: a printable digital copy of the Mother and Child Protection card. Item numbering varies by state, so confirm the mapping with the district HMIS officer. |
 | 8 | **Supervisor view** | A live queue of flagged cases across workers: Open → Contacted → Reached PHC → Closed, with notes and history, plus insights: referrals stuck over 48 h, open danger cases by village, and per-worker ANC coverage, due/overdue visits and care gaps. |
 
 Also included:
@@ -88,6 +92,8 @@ Phone (PWA)                         Server (FastAPI, Docker / Cloud Run)
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Extraction, questions, briefing, transcription |
 | `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Spoken read-back where the phone has no Hindi/Marathi voice |
 | `BOLTI_DEMO` | `true` | Shows demo PINs and allows “Reset demo data” |
+| `BOLTI_PHONE_NUMBER` | empty | The number shown on the phone-mode screen once a Twilio number points its voice webhook at `/api/ivr/twilio` |
+| `TWILIO_AUTH_TOKEN` | empty | If set, Twilio webhook signatures are verified |
 | `ALERT_WHATSAPP_NUMBER` | empty | Routes every WhatsApp alert to one number for demos (demo data uses +91 90273 32533) |
 
 ## Deploy to Cloud Run
