@@ -185,6 +185,7 @@ async function viewLogin(query, alive) {
           ${icon('chevron-right', 'muted')}
         </button>`).join('') || `<p class="empty">${t('offline_action')}</p>`}
       </div>
+      ${(() => { const w = users.find((u) => u.role !== 'supervisor' && u.demo_pin); return w ? `<p class="login-hint">${esc(t('login_hint', { name: w.name, pin: w.demo_pin }))}</p>` : ''; })()}
     </section>`;
   view().addEventListener('click', (e) => {
     const l = e.target.closest('[data-lang]');
