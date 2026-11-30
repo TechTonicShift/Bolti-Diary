@@ -1,12 +1,39 @@
+<div align="center">
+
 # Bolti Diary · बोलती डायरी
 
-> ### For judges: quick start (30 seconds)
-> 1. Open the live app: **https://bolti-diary.onrender.com**
-> 2. **Please wait a few seconds the first time.** The app runs on a free Render instance, which goes to sleep when idle, so the first load can take up to ~50 seconds to wake up. Thank you for your patience.
-> 3. On the sign-in screen, **select ASHA (Asha Devi)** and type the password (PIN) **`1111`**.
-> 4. Tap the mic and speak a home visit in Hindi, English or Marathi, or type it, or dictate with Wispr Flow.
->
-> Use Chrome for the microphone. Demo data resets when the free server restarts.
+**Speak one sentence. Every register fills itself.**
+A voice-first register for ASHA and Anganwadi workers.
+
+[![Live demo](https://img.shields.io/badge/Live%20demo-bolti--diary.onrender.com-1f6feb?style=for-the-badge)](https://bolti-diary.onrender.com)
+[![Demo video](https://img.shields.io/badge/Demo%20video-YouTube-d93025?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/_YdkIyZPoHA)
+[![Built for Build for Bharat](https://img.shields.io/badge/Build%20for%20Bharat-Scaler%20%C3%97%20Wispr%20Flow-f2b233?style=for-the-badge)](https://hackos.scaler.com/wispr)
+
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Google ADK](https://img.shields.io/badge/Google%20ADK-4285F4?logo=google&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-8E75B2?logo=googlegemini&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-offline--ready-5A0FC8)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Languages](https://img.shields.io/badge/English%20%C2%B7%20%E0%A4%B9%E0%A4%BF%E0%A4%82%E0%A4%A6%E0%A5%80%20%C2%B7%20%E0%A4%AE%E0%A4%B0%E0%A4%BE%E0%A4%A0%E0%A5%80-ff9933)
+
+<img src="docs/hero.jpg" alt="Bolti Diary: speak a home visit, read back, four registers filled" width="100%">
+
+</div>
+
+## 👋 For judges: quick start (30 seconds)
+
+1. Open the live app: **https://bolti-diary.onrender.com**
+2. **Please wait a few seconds the first time.** The app runs on a free Render instance, which goes to sleep when idle, so the first load can take up to ~50 seconds to wake up. Thank you for your patience.
+3. On the sign-in screen, **select ASHA (Asha Devi)** and type the password (PIN) **`1111`**.
+4. Tap the mic and speak a home visit in Hindi, English or Marathi, or type it, or dictate with **Wispr Flow**.
+
+> Use Chrome for the microphone. Demo data resets when the free server restarts. All demo people are fictional.
+
+## See it in action
+
+<img src="docs/flow.jpg" alt="Home briefing, speak, dictate with Wispr Flow, read-back, four registers filled" width="100%">
+
+<img src="docs/more.jpg" alt="BP trend, referrals, Poochiye, registers, HMIS summary, MCP card" width="100%">
 
 **A voice-first register for ASHA and Anganwadi workers.** After a home visit, the worker speaks one sentence in her own language:
 
